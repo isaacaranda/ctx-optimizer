@@ -84,16 +84,20 @@ public final class ClaudeHookAdapter {
         replacement.put("interrupted", event.at("/tool_response/interrupted").asBoolean(false));
         replacement.put("isImage", event.at("/tool_response/isImage").asBoolean(false));
 
-        if (recorder != null) {
-            recorder.record(sessionId, result, stdout + stderr, rendered);
-        }
-
         ObjectNode hookOutput = mapper.createObjectNode();
         hookOutput.put("hookEventName", "PostToolUse");
         hookOutput.set("updatedToolOutput", replacement);
         ObjectNode output = mapper.createObjectNode();
         output.set("hookSpecificOutput", hookOutput);
-        return write(output);
+        String responseJson = write(output);
+        try {
+            if (recorder != null) {
+                recorder.record(sessionId, result, stdout + stderr, rendered);
+            }
+        } catch (Exception e) {
+            System.err.println("[ctx-optimizer] metrics error: " + e.getMessage());
+        }
+        return responseJson;
     }
 
     private JsonNode parse(String json) {
