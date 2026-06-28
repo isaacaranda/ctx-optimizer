@@ -40,11 +40,11 @@ class GrepOptimizerTest {
 
     @Test
     void ansiCodesStripped() {
-        String output = "[35msrc/Foo.ts[0m:[32m10[0m:const x = 1;\n";
+        String output = "[35msrc/Foo.ts[0m:[32m10[0m:const x = 1;\n";
         var result = optimizer.optimize(input(output, InputType.GREP));
 
         String combined = String.join("\n", result.summary()) + "\n" + String.join("\n", result.details());
-        assertThat(combined).doesNotContain("[");
+        assertThat(combined).doesNotContain("[35m").doesNotContain("[0m").doesNotContain("[32m");
         assertThat(combined).contains("src/Foo.ts");
     }
 

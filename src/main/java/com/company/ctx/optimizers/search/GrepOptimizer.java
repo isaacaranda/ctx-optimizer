@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 public final class GrepOptimizer implements Optimizer {
 
-    private static final Pattern ANSI       = Pattern.compile("\\[[;\\d]*m");
+    private static final Pattern ANSI       = Pattern.compile("\\x1B\\[[;\\d]*m");
     private static final Pattern MATCH_LINE = Pattern.compile("^([^:]+):(\\d+):(.+)$");
 
     @Override
