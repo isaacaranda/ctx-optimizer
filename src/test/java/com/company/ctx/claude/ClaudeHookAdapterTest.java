@@ -3,6 +3,11 @@ package com.company.ctx.claude;
 import com.company.ctx.core.InputDetector;
 import com.company.ctx.core.OptimizerEngine;
 import com.company.ctx.core.TextRenderer;
+import com.company.ctx.metrics.DailyGain;
+import com.company.ctx.metrics.GainSummary;
+import com.company.ctx.metrics.MetricsRecorder;
+import com.company.ctx.metrics.MetricsRepository;
+import com.company.ctx.metrics.OptimizationMetric;
 import com.company.ctx.optimizers.Optimizer;
 import com.company.ctx.optimizers.generic.GenericOptimizer;
 import com.company.ctx.optimizers.git.GitStatusOptimizer;
@@ -13,6 +18,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,12 +28,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ClaudeHookAdapterTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private ClaudeHookAdapter adapter;
+    private OptimizerEngine engine;
 
     @BeforeEach
     void setUp() {
         List<Optimizer> optimizers = List.of(new GitStatusOptimizer(), new GenericOptimizer());
-        OptimizerEngine engine = new OptimizerEngine(optimizers, new SecretRedactor());
-        adapter = new ClaudeHookAdapter(mapper, new CommandPolicy(), engine, new InputDetector(), new TextRenderer());
+        engine = new OptimizerEngine(optimizers, new SecretRedactor());
+        adapter = new ClaudeHookAdapter(mapper, new CommandPolicy(), engine, new InputDetector(), new TextRenderer(), null);
     }
 
     @Test
@@ -94,6 +102,57 @@ class ClaudeHookAdapterTest {
         assertThatThrownBy(() -> adapter.processPre("not-json"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid Claude hook JSON");
+    }
+
+    @Test
+    void postReturnsValidOutputEvenWhenMetricsRepositoryThrows() throws Exception {
+        MetricsRepository failingRepo = new MetricsRepository() {
+            @Override
+            public void record(OptimizationMetric metric) {
+                throw new RuntimeException("DB is down");
+            }
+
+            @Override
+            public GainSummary summary(Instant since, String sessionId) {
+                return new GainSummary(0, 0, 0, 0);
+            }
+
+            @Override
+            public List<DailyGain> daily(Instant since) {
+                return List.of();
+            }
+
+            @Override
+            public List<OptimizationMetric> recent(Instant since, int limit) {
+                return List.of();
+            }
+
+            @Override
+            public void purgeOlderThan(Instant cutoff) {
+            }
+        };
+        MetricsRecorder recorder = new MetricsRecorder(failingRepo, Clock.systemUTC(), s -> {});
+        ClaudeHookAdapter adapterWithRecorder = new ClaudeHookAdapter(
+                mapper, new CommandPolicy(), engine, new InputDetector(), new TextRenderer(), recorder);
+
+        var event = mapper.createObjectNode();
+        event.put("hook_event_name", "PostToolUse");
+        event.put("tool_name", "Bash");
+        event.put("cwd", ".");
+        event.put("session_id", "test-session");
+        event.putObject("tool_input").put("command", "git status");
+        event.putObject("tool_response")
+                .put("stdout", "On branch main\nnothing to commit\n")
+                .put("stderr", "")
+                .put("interrupted", false)
+                .put("isImage", false);
+
+        JsonNode output = mapper.readTree(adapterWithRecorder.processPost(mapper.writeValueAsString(event)));
+        JsonNode replacement = output.at("/hookSpecificOutput/updatedToolOutput");
+
+        // Valid output must still be returned despite the recorder throwing
+        assertThat(replacement.path("stdout").asText()).isNotEmpty();
+        assertThat(replacement.path("stderr").asText()).isEmpty();
     }
 
     private String preEvent(String command) {

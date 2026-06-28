@@ -4,6 +4,7 @@ import com.company.ctx.core.InputDetector;
 import com.company.ctx.core.OptimizationInput;
 import com.company.ctx.core.OptimizerEngine;
 import com.company.ctx.core.TextRenderer;
+import com.company.ctx.metrics.MetricsRecorder;
 import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -23,14 +24,17 @@ public final class ClaudeHookAdapter {
     private final OptimizerEngine engine;
     private final InputDetector detector;
     private final TextRenderer renderer;
+    /** Nullable — when null, metrics recording is skipped silently. */
+    private final MetricsRecorder recorder;
 
     public ClaudeHookAdapter(ObjectMapper mapper, CommandPolicy commandPolicy, OptimizerEngine engine,
-                             InputDetector detector, TextRenderer renderer) {
+                             InputDetector detector, TextRenderer renderer, MetricsRecorder recorder) {
         this.mapper = mapper;
         this.commandPolicy = commandPolicy;
         this.engine = engine;
         this.detector = detector;
         this.renderer = renderer;
+        this.recorder = recorder;
     }
 
     public String processPre(String json) {
@@ -64,6 +68,7 @@ public final class ClaudeHookAdapter {
             return write(mapper.createObjectNode());
         }
 
+        String sessionId = event.path("session_id").asText("");
         String command = event.at("/tool_input/command").asText("");
         String stdout = event.at("/tool_response/stdout").asText("");
         String stderr = event.at("/tool_response/stderr").asText("");
@@ -72,11 +77,16 @@ public final class ClaudeHookAdapter {
         var result = engine.optimize(new OptimizationInput(
                 command, tokenize(command), stdout, stderr, cwd, inputType, Map.of("source", "claude-code")));
 
+        String rendered = renderer.render(result);
         ObjectNode replacement = mapper.createObjectNode();
-        replacement.put("stdout", renderer.render(result));
+        replacement.put("stdout", rendered);
         replacement.put("stderr", "");
         replacement.put("interrupted", event.at("/tool_response/interrupted").asBoolean(false));
         replacement.put("isImage", event.at("/tool_response/isImage").asBoolean(false));
+
+        if (recorder != null) {
+            recorder.record(sessionId, result, stdout + stderr, rendered);
+        }
 
         ObjectNode hookOutput = mapper.createObjectNode();
         hookOutput.put("hookEventName", "PostToolUse");

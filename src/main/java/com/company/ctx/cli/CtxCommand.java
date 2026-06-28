@@ -10,6 +10,8 @@ import com.company.ctx.core.TextRenderer;
 import com.company.ctx.install.ClaudeGlobalInstaller;
 import com.company.ctx.install.DoctorReport;
 import com.company.ctx.install.PlatformPaths;
+import com.company.ctx.metrics.MetricsRecorder;
+import com.company.ctx.metrics.SqliteMetricsRepository;
 import com.company.ctx.optimizers.Optimizer;
 import com.company.ctx.optimizers.generic.GenericOptimizer;
 import com.company.ctx.optimizers.git.GitDiffOptimizer;
@@ -38,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.URISyntaxException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +90,8 @@ public final class CtxCommand implements Runnable {
         this.jsonRenderer = jsonRenderer;
         this.commandPolicy = commandPolicy;
         this.claudeHookAdapter = new ClaudeHookAdapter(
-                new ObjectMapper(), commandPolicy, engine, detector, textRenderer);
+                new ObjectMapper(), commandPolicy, engine, detector, textRenderer,
+                defaultMetricsRecorder());
         this.globalInstaller = installer == null ? defaultInstaller() : installer;
     }
 
@@ -120,6 +124,25 @@ public final class CtxCommand implements Runnable {
                 System.getProperty("os.name"), home, System.getenv());
         return new ClaudeGlobalInstaller(
                 new ObjectMapper(), paths, runningArtifact(), Runtime.version().feature());
+    }
+
+    /**
+     * Creates a {@link MetricsRecorder} backed by the platform-specific SQLite database.
+     * Returns {@code null} on any failure so the hook pipeline is never interrupted.
+     */
+    private static MetricsRecorder defaultMetricsRecorder() {
+        try {
+            Path home = Path.of(System.getProperty("user.home"));
+            PlatformPaths paths = PlatformPaths.resolve(
+                    System.getProperty("os.name"), home, System.getenv());
+            Path dbPath = paths.metricsDatabase();
+            Files.createDirectories(dbPath.getParent());
+            SqliteMetricsRepository repo = new SqliteMetricsRepository(dbPath);
+            return new MetricsRecorder(repo, Clock.systemUTC(), System.err::println);
+        } catch (Exception e) {
+            System.err.println("[ctx-optimizer] metrics unavailable: " + e.getMessage());
+            return null;
+        }
     }
 
     private static Path runningArtifact() {
