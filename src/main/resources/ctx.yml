@@ -1,0 +1,25 @@
+optimizer:
+  maxOutputLines: 200
+  maxOutputBytes: 120000
+  showRawHint: true
+
+commands:
+  allowExecution: true
+  blocked:
+    - rm
+    - shutdown
+    - reboot
+    - mkfs
+    - dd
+    - docker system prune
+    - kubectl delete
+
+optimizers:
+  git: true
+  maven: true
+  logs: true
+  generic: true
+
+security:
+  redactSecrets: true
+  failOnSecretDetected: false

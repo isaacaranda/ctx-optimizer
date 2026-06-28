@@ -1,0 +1,12 @@
+target/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+
+# Local runtime files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

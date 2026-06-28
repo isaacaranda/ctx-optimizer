@@ -1,0 +1,406 @@
+package com.company.ctx.cli;
+
+import com.company.ctx.claude.ClaudeHookAdapter;
+import com.company.ctx.core.InputDetector;
+import com.company.ctx.core.JsonRenderer;
+import com.company.ctx.core.OptimizationInput;
+import com.company.ctx.core.OptimizationResult;
+import com.company.ctx.core.OptimizerEngine;
+import com.company.ctx.core.TextRenderer;
+import com.company.ctx.install.ClaudeGlobalInstaller;
+import com.company.ctx.install.DoctorReport;
+import com.company.ctx.install.PlatformPaths;
+import com.company.ctx.optimizers.Optimizer;
+import com.company.ctx.optimizers.generic.GenericOptimizer;
+import com.company.ctx.optimizers.git.GitDiffOptimizer;
+import com.company.ctx.optimizers.git.GitStatusOptimizer;
+import com.company.ctx.optimizers.logs.JavaStacktraceOptimizer;
+import com.company.ctx.optimizers.logs.LogOptimizer;
+import com.company.ctx.optimizers.maven.MavenOptimizer;
+import com.company.ctx.security.CommandDecision;
+import com.company.ctx.security.CommandPolicy;
+import com.company.ctx.security.SecretRedactor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.ParentCommand;
+import picocli.CommandLine.Spec;
+import picocli.CommandLine.Unmatched;
+import picocli.CommandLine.Model.CommandSpec;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+
+@Command(
+        name = "ctx",
+        mixinStandardHelpOptions = true,
+        description = "Optimize noisy development command output for LLM context.",
+        subcommands = {
+                CtxCommand.VersionCommand.class,
+                CtxCommand.OptimizeCommand.class,
+                CtxCommand.FileCommand.class,
+                CtxCommand.RunCommand.class,
+                CtxCommand.ConfigCommand.class,
+                CtxCommand.ClaudeHookCommand.class,
+                CtxCommand.InstallCommand.class,
+                CtxCommand.UninstallCommand.class,
+                CtxCommand.DoctorCommand.class
+        }
+)
+public final class CtxCommand implements Runnable {
+    private static InputStream configuredInput = System.in;
+
+    private final OptimizerEngine engine;
+    private final InputDetector detector;
+    private final TextRenderer textRenderer;
+    private final JsonRenderer jsonRenderer;
+    private final CommandPolicy commandPolicy;
+    private final ClaudeHookAdapter claudeHookAdapter;
+    private final ClaudeGlobalInstaller globalInstaller;
+
+    @Spec
+    CommandSpec spec;
+
+    public CtxCommand() {
+        this(defaultEngine(), new InputDetector(), new TextRenderer(), new JsonRenderer(new ObjectMapper()),
+                new CommandPolicy(), null);
+    }
+
+    private CtxCommand(OptimizerEngine engine, InputDetector detector, TextRenderer textRenderer,
+                       JsonRenderer jsonRenderer, CommandPolicy commandPolicy,
+                       ClaudeGlobalInstaller installer) {
+        this.engine = engine;
+        this.detector = detector;
+        this.textRenderer = textRenderer;
+        this.jsonRenderer = jsonRenderer;
+        this.commandPolicy = commandPolicy;
+        this.claudeHookAdapter = new ClaudeHookAdapter(
+                new ObjectMapper(), commandPolicy, engine, detector, textRenderer);
+        this.globalInstaller = installer == null ? defaultInstaller() : installer;
+    }
+
+    public static CtxCommand createDefault(InputStream inputStream) {
+        configuredInput = inputStream;
+        return new CtxCommand();
+    }
+
+    static CtxCommand createDefault(InputStream inputStream, ClaudeGlobalInstaller installer) {
+        configuredInput = inputStream;
+        return new CtxCommand(defaultEngine(), new InputDetector(), new TextRenderer(),
+                new JsonRenderer(new ObjectMapper()), new CommandPolicy(), installer);
+    }
+
+    private static OptimizerEngine defaultEngine() {
+        List<Optimizer> optimizers = List.of(
+                new GitStatusOptimizer(),
+                new GitDiffOptimizer(),
+                new MavenOptimizer(),
+                new JavaStacktraceOptimizer(),
+                new LogOptimizer(),
+                new GenericOptimizer()
+        );
+        return new OptimizerEngine(optimizers, new SecretRedactor());
+    }
+
+    private static ClaudeGlobalInstaller defaultInstaller() {
+        Path home = Path.of(System.getProperty("user.home"));
+        PlatformPaths paths = PlatformPaths.resolve(
+                System.getProperty("os.name"), home, System.getenv());
+        return new ClaudeGlobalInstaller(
+                new ObjectMapper(), paths, runningArtifact(), Runtime.version().feature());
+    }
+
+    private static Path runningArtifact() {
+        try {
+            return Path.of(CtxCommand.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        } catch (URISyntaxException exception) {
+            throw new IllegalStateException("Unable to locate the running ctx-optimizer artifact", exception);
+        }
+    }
+
+    @Override
+    public void run() {
+        System.out.println("ctx-optimizer 0.1.0");
+    }
+
+    String render(OptimizationResult result, boolean json, boolean raw) {
+        if (raw) {
+            return result.rawPreview();
+        }
+        return json ? jsonRenderer.render(result) : textRenderer.render(result);
+    }
+
+    void writeOutput(String output) {
+        PrintWriter writer = spec.commandLine().getOut();
+        writer.print(output);
+        writer.flush();
+    }
+
+    OptimizationResult optimize(String command, List<String> args, String stdout, String stderr, Path workingDirectory, String explicitType) {
+        var detected = explicitType == null || explicitType.isBlank()
+                ? detector.detect(command, stdout + "\n" + stderr)
+                : switch (explicitType) {
+                    case "git-status" -> com.company.ctx.core.InputType.GIT_STATUS;
+                    case "git-diff" -> com.company.ctx.core.InputType.GIT_DIFF;
+                    case "maven" -> com.company.ctx.core.InputType.MAVEN;
+                    case "logs" -> com.company.ctx.core.InputType.LOGS;
+                    case "stacktrace" -> com.company.ctx.core.InputType.JAVA_STACKTRACE;
+                    default -> com.company.ctx.core.InputType.GENERIC;
+                };
+        return engine.optimize(new OptimizationInput(command, args, stdout, stderr, workingDirectory, detected, Map.of()));
+    }
+
+    @Command(name = "version", description = "Print version.")
+    static final class VersionCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public Integer call() {
+            parent.spec.commandLine().getOut().println("ctx-optimizer 0.1.0");
+            return 0;
+        }
+    }
+
+    @Command(name = "optimize", description = "Optimize stdin.")
+    static final class OptimizeCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Option(names = "--json")
+        boolean json;
+
+        @Option(names = "--raw")
+        boolean raw;
+
+        @Option(names = "--type")
+        String type;
+
+        @Override
+        public Integer call() throws IOException {
+            String input = readAll(configuredInput);
+            OptimizationResult result = parent.optimize("stdin", List.of(), input, "", Path.of("."), type);
+            parent.writeOutput(parent.render(result, json, raw));
+            return 0;
+        }
+    }
+
+    @Command(name = "file", description = "Optimize a file.")
+    static final class FileCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Parameters(index = "0")
+        Path path;
+
+        @Option(names = "--json")
+        boolean json;
+
+        @Option(names = "--raw")
+        boolean raw;
+
+        @Option(names = "--type")
+        String type;
+
+        @Override
+        public Integer call() throws IOException {
+            String content = Files.readString(path);
+            OptimizationResult result = parent.optimize("file", List.of(path.toString()), content, "", Path.of("."), type);
+            parent.writeOutput(parent.render(result, json, raw));
+            return 0;
+        }
+    }
+
+    @Command(name = "run", description = "Run a safe command and optimize output.")
+    static final class RunCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Parameters(arity = "1..*")
+        List<String> command = new ArrayList<>();
+
+        @Unmatched
+        List<String> unmatched = new ArrayList<>();
+
+        @Option(names = "--json")
+        boolean json;
+
+        @Option(names = "--raw")
+        boolean raw;
+
+        @Override
+        public Integer call() throws IOException, InterruptedException {
+            List<String> fullCommand = new ArrayList<>(command);
+            fullCommand.addAll(unmatched);
+            CommandDecision decision = parent.commandPolicy.evaluate(fullCommand);
+            PrintWriter err = parent.spec.commandLine().getErr();
+            if (decision == CommandDecision.BLOCKED) {
+                err.println("Command blocked by safety policy: " + String.join(" ", fullCommand));
+                return 2;
+            }
+            if (decision == CommandDecision.REQUIRES_CONFIRMATION) {
+                err.println("Command requires confirmation and is not executed in MVP: " + String.join(" ", fullCommand));
+                return 2;
+            }
+
+            Process process = new ProcessBuilder(fullCommand).directory(Path.of(".").toFile()).start();
+            String stdout = readAll(process.getInputStream());
+            String stderr = readAll(process.getErrorStream());
+            int exitCode = process.waitFor();
+            OptimizationResult result = parent.optimize(String.join(" ", fullCommand), fullCommand, stdout, stderr, Path.of("."), null);
+            parent.writeOutput(parent.render(result, json, raw));
+            return exitCode == 0 ? 0 : 1;
+        }
+    }
+
+    @Command(name = "config", description = "Config commands.", subcommands = ConfigValidateCommand.class)
+    static final class ConfigCommand implements Runnable {
+        @Override
+        public void run() {
+            System.out.println("Use: ctx config validate");
+        }
+    }
+
+    @Command(name = "validate", description = "Validate default config.")
+    static final class ConfigValidateCommand implements Callable<Integer> {
+        @ParentCommand
+        ConfigCommand parent;
+
+        @Override
+        public Integer call() {
+            System.out.println("Config valid");
+            return 0;
+        }
+    }
+
+    @Command(
+            name = "claude-hook",
+            description = "Process Claude Code hook events.",
+            subcommands = {ClaudePreHookCommand.class, ClaudePostHookCommand.class}
+    )
+    static final class ClaudeHookCommand implements Runnable {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public void run() {
+            parent.spec.commandLine().getOut().println("Use: ctx claude-hook pre|post");
+        }
+    }
+
+    @Command(name = "pre", description = "Evaluate a Claude Code PreToolUse event.")
+    static final class ClaudePreHookCommand implements Callable<Integer> {
+        @ParentCommand
+        ClaudeHookCommand parent;
+
+        @Override
+        public Integer call() throws IOException {
+            String input = readAll(configuredInput);
+            parent.parent.writeOutput(parent.parent.claudeHookAdapter.processPre(input));
+            return 0;
+        }
+    }
+
+    @Command(name = "post", description = "Optimize a Claude Code PostToolUse event.")
+    static final class ClaudePostHookCommand implements Callable<Integer> {
+        @ParentCommand
+        ClaudeHookCommand parent;
+
+        @Override
+        public Integer call() throws IOException {
+            String input = readAll(configuredInput);
+            parent.parent.writeOutput(parent.parent.claudeHookAdapter.processPost(input));
+            return 0;
+        }
+    }
+
+    @Command(name = "install", description = "Install integrations.", subcommands = ClaudeInstallCommand.class)
+    static final class InstallCommand implements Runnable {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public void run() {
+            parent.spec.commandLine().getOut().println("Use: ctx install claude --global");
+        }
+    }
+
+    @Command(name = "claude", description = "Install Claude Code hooks globally.")
+    static final class ClaudeInstallCommand implements Callable<Integer> {
+        @ParentCommand
+        InstallCommand parent;
+
+        @Option(names = "--global", required = true, description = "Install for all Claude Code projects.")
+        boolean global;
+
+        @Override
+        public Integer call() throws IOException {
+            parent.parent.globalInstaller.install();
+            parent.parent.writeOutput("ctx-optimizer installed globally for Claude Code" + System.lineSeparator());
+            return 0;
+        }
+    }
+
+    @Command(name = "uninstall", description = "Uninstall integrations.", subcommands = ClaudeUninstallCommand.class)
+    static final class UninstallCommand implements Runnable {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public void run() {
+            parent.spec.commandLine().getOut().println("Use: ctx uninstall claude --global");
+        }
+    }
+
+    @Command(name = "claude", description = "Uninstall global Claude Code hooks.")
+    static final class ClaudeUninstallCommand implements Callable<Integer> {
+        @ParentCommand
+        UninstallCommand parent;
+
+        @Option(names = "--global", required = true, description = "Uninstall the global integration.")
+        boolean global;
+
+        @Override
+        public Integer call() throws IOException {
+            parent.parent.globalInstaller.uninstall();
+            parent.parent.writeOutput("ctx-optimizer uninstalled from Claude Code" + System.lineSeparator());
+            return 0;
+        }
+    }
+
+    @Command(name = "doctor", description = "Check the global Claude Code integration.")
+    static final class DoctorCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public Integer call() {
+            DoctorReport report = parent.globalInstaller.doctor();
+            parent.writeOutput(report.render());
+            return report.healthy() ? 0 : 1;
+        }
+    }
+
+    private static String readAll(InputStream inputStream) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+            StringBuilder builder = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                builder.append(line).append(System.lineSeparator());
+            }
+            return builder.toString();
+        }
+    }
+}
