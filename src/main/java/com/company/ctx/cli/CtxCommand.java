@@ -29,6 +29,7 @@ import com.company.ctx.optimizers.maven.MavenOptimizer;
 import com.company.ctx.optimizers.gradle.GradleOptimizer;
 import com.company.ctx.optimizers.javascript.JestOptimizer;
 import com.company.ctx.optimizers.npm.NpmListOptimizer;
+import com.company.ctx.optimizers.search.GrepOptimizer;
 import com.company.ctx.optimizers.typescript.TscOptimizer;
 import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
@@ -182,6 +183,7 @@ public final class CtxCommand implements Runnable {
                 new DockerComposeOptimizer(),
                 new NpmListOptimizer(),
                 new LsOptimizer(),
+                new GrepOptimizer(),
                 new JavaStacktraceOptimizer(),
                 new LogOptimizer(),
                 new GenericOptimizer()
