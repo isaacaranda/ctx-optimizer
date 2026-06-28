@@ -119,6 +119,30 @@ public final class CtxCommand implements Runnable {
                 new JsonRenderer(new ObjectMapper()), new CommandPolicy(), installer);
     }
 
+    /**
+     * Package-private for testing: injects an explicit {@link GainReportRenderer},
+     * bypassing the SQLite initialisation in {@link #defaultMetricsRepository()}.
+     */
+    static CtxCommand createForTesting(InputStream inputStream, GainReportRenderer gainRenderer) {
+        configuredInput = inputStream;
+        return new CtxCommand(defaultEngine(), new InputDetector(), new TextRenderer(),
+                new JsonRenderer(new ObjectMapper()), new CommandPolicy(), null, gainRenderer);
+    }
+
+    private CtxCommand(OptimizerEngine engine, InputDetector detector, TextRenderer textRenderer,
+                       JsonRenderer jsonRenderer, CommandPolicy commandPolicy,
+                       ClaudeGlobalInstaller installer, GainReportRenderer gainRenderer) {
+        this.engine = engine;
+        this.detector = detector;
+        this.textRenderer = textRenderer;
+        this.jsonRenderer = jsonRenderer;
+        this.commandPolicy = commandPolicy;
+        this.claudeHookAdapter = new ClaudeHookAdapter(
+                new ObjectMapper(), commandPolicy, engine, detector, textRenderer, null);
+        this.gainRenderer = gainRenderer;
+        this.globalInstaller = installer == null ? defaultInstaller() : installer;
+    }
+
     private static OptimizerEngine defaultEngine() {
         List<Optimizer> optimizers = List.of(
                 new GitStatusOptimizer(),

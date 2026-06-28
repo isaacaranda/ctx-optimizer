@@ -2,6 +2,11 @@ package com.company.ctx.cli;
 
 import com.company.ctx.install.ClaudeGlobalInstaller;
 import com.company.ctx.install.PlatformPaths;
+import com.company.ctx.metrics.DailyGain;
+import com.company.ctx.metrics.GainReportRenderer;
+import com.company.ctx.metrics.GainSummary;
+import com.company.ctx.metrics.MetricsRepository;
+import com.company.ctx.metrics.OptimizationMetric;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,6 +18,11 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -87,42 +97,47 @@ class CliCommandTest {
 
     @Test
     void gainDefaultSummaryExitsZero() {
-        var execution = execute("gain");
+        var execution = executeWithStubGainRenderer("gain");
 
         assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("Commands optimized");
+        assertThat(execution.out()).contains("5");
     }
 
     @Test
     void gainDailyExitsZero() {
-        var execution = execute("gain", "--daily");
+        var execution = executeWithStubGainRenderer("gain", "--daily");
 
         assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("CTX Optimizer");
+        assertThat(execution.out()).contains("2024-06-15");
     }
 
     @Test
     void gainHistoryExitsZero() {
-        var execution = execute("gain", "--history");
+        var execution = executeWithStubGainRenderer("gain", "--history");
 
         assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("CTX Optimizer");
+        assertThat(execution.out()).contains("GitStatusOptimizer");
     }
 
     @Test
     void gainSessionWithIdExitsZero() {
-        var execution = execute("gain", "--session", "--session-id", "my-session-id");
+        var execution = executeWithStubGainRenderer("gain", "--session", "--session-id", "my-session-id");
 
         assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("Commands optimized");
+        assertThat(execution.out()).contains("5");
     }
 
     @Test
     void gainJsonExitsZeroAndOutputContainsJsonField() {
-        var execution = execute("gain", "--json");
+        var execution = executeWithStubGainRenderer("gain", "--json");
 
         assertThat(execution.exitCode()).isZero();
-        // When the renderer is available, expect JSON; otherwise "unavailable" message
-        assertThat(execution.out()).satisfiesAnyOf(
-                out -> assertThat(out).contains("commandCount"),
-                out -> assertThat(out).containsIgnoringCase("unavailable")
-        );
+        assertThat(execution.out()).contains("commandCount");
+        assertThat(execution.out()).doesNotContain("unavailable");
     }
 
     @Test
@@ -167,6 +182,19 @@ class CliCommandTest {
         return execute(command, args);
     }
 
+    private Execution executeWithStubGainRenderer(String... args) {
+        StubMetricsRepository repo = new StubMetricsRepository();
+        repo.stubSummary = new GainSummary(5, 100_000, 200_000, 100_000);
+        repo.stubDaily = List.of(new DailyGain(LocalDate.of(2024, 6, 15), 3, 50_000));
+        repo.stubHistory = List.of(new OptimizationMetric(
+                Instant.parse("2024-06-15T10:00:00Z"), "s1", "GitStatusOptimizer", 1_000, 250, 100, 25));
+        Clock fixedClock = Clock.fixed(Instant.parse("2024-06-15T12:00:00Z"), ZoneOffset.UTC);
+        GainReportRenderer renderer = new GainReportRenderer(repo, fixedClock);
+        CtxCommand command = CtxCommand.createForTesting(
+                new ByteArrayInputStream(new byte[0]), renderer);
+        return execute(command, args);
+    }
+
     private Execution execute(CtxCommand command, String... args) {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
@@ -178,5 +206,32 @@ class CliCommandTest {
     }
 
     private record Execution(int exitCode, String out, String err) {
+    }
+
+    private static class StubMetricsRepository implements MetricsRepository {
+        GainSummary stubSummary = new GainSummary(0, 0, 0, 0);
+        List<DailyGain> stubDaily = List.of();
+        List<OptimizationMetric> stubHistory = List.of();
+
+        @Override
+        public void record(OptimizationMetric metric) {}
+
+        @Override
+        public GainSummary summary(Instant since, String sessionId) {
+            return stubSummary;
+        }
+
+        @Override
+        public List<DailyGain> daily(Instant since) {
+            return stubDaily;
+        }
+
+        @Override
+        public List<OptimizationMetric> recent(Instant since, int limit) {
+            return stubHistory;
+        }
+
+        @Override
+        public void purgeOlderThan(Instant cutoff) {}
     }
 }
