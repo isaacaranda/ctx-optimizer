@@ -185,11 +185,9 @@ class ClaudeGlobalInstallerTest {
     void installNonInteractivePromptModeSkipsStatusLine() throws Exception {
         installer.install(StatusLineMode.PROMPT, false, null);
 
-        // Settings file may not exist, or if it does, no statusCommand should be set
-        if (Files.exists(paths.claudeSettings())) {
-            JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
-            assertThat(settings.at("/env/statusCommand").isMissingNode()).isTrue();
-        }
+        assertThat(paths.claudeSettings()).exists();
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        assertThat(settings.at("/env/statusCommand").isMissingNode()).isTrue();
         assertThat(paths.installDirectory().resolve("statusline-backup.json")).doesNotExist();
     }
 
@@ -236,10 +234,9 @@ class ClaudeGlobalInstallerTest {
         installer.uninstall();
 
         // User's custom command should remain
-        if (Files.exists(paths.claudeSettings())) {
-            JsonNode remaining = mapper.readTree(paths.claudeSettings().toFile());
-            assertThat(remaining.at("/env/statusCommand").asText()).isEqualTo("user-custom-command");
-        }
+        assertThat(paths.claudeSettings()).exists();
+        JsonNode remaining = mapper.readTree(paths.claudeSettings().toFile());
+        assertThat(remaining.at("/env/statusCommand").asText()).isEqualTo("user-custom-command");
     }
 
     @Test

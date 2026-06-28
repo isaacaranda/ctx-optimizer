@@ -440,7 +440,7 @@ public final class CtxCommand implements Runnable {
 
         @Override
         public Integer call() throws IOException {
-            StatusLineMode mode = StatusLineMode.PROMPT;
+            StatusLineMode mode = StatusLineMode.SKIP;
             if (statusLineFlags != null) {
                 if (statusLineFlags.installStatusLine) {
                     mode = StatusLineMode.INSTALL;
