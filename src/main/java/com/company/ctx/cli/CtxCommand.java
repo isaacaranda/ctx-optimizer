@@ -14,6 +14,8 @@ import com.company.ctx.metrics.GainReportRenderer;
 import com.company.ctx.metrics.MetricsRecorder;
 import com.company.ctx.metrics.MetricsRepository;
 import com.company.ctx.metrics.SqliteMetricsRepository;
+import com.company.ctx.statusline.StatusLineDelegate;
+import com.company.ctx.statusline.StatusLineService;
 import com.company.ctx.optimizers.Optimizer;
 import com.company.ctx.optimizers.generic.GenericOptimizer;
 import com.company.ctx.optimizers.git.GitDiffOptimizer;
@@ -63,7 +65,8 @@ import java.util.concurrent.Callable;
                 CtxCommand.InstallCommand.class,
                 CtxCommand.UninstallCommand.class,
                 CtxCommand.DoctorCommand.class,
-                CtxCommand.GainCommand.class
+                CtxCommand.GainCommand.class,
+                CtxCommand.StatuslineCommand.class
         }
 )
 public final class CtxCommand implements Runnable {
@@ -78,6 +81,9 @@ public final class CtxCommand implements Runnable {
     private final ClaudeGlobalInstaller globalInstaller;
     /** Nullable — when null, gain reporting falls back to a graceful message. */
     final GainReportRenderer gainRenderer;
+
+    /** Nullable — when null, statusline falls back to a graceful message. */
+    final StatusLineService statusLineService;
 
     @Spec
     CommandSpec spec;
@@ -95,7 +101,7 @@ public final class CtxCommand implements Runnable {
         this.textRenderer = textRenderer;
         this.jsonRenderer = jsonRenderer;
         this.commandPolicy = commandPolicy;
-        // Share a single MetricsRepository between the hook recorder and the gain renderer.
+        // Share a single MetricsRepository between the hook recorder, gain renderer, and status-line service.
         MetricsRepository metricsRepo = defaultMetricsRepository();
         MetricsRecorder recorder = metricsRepo != null
                 ? new MetricsRecorder(metricsRepo, Clock.systemUTC(), System.err::println)
@@ -104,6 +110,9 @@ public final class CtxCommand implements Runnable {
                 new ObjectMapper(), commandPolicy, engine, detector, textRenderer, recorder);
         this.gainRenderer = metricsRepo != null
                 ? new GainReportRenderer(metricsRepo, Clock.systemUTC())
+                : null;
+        this.statusLineService = metricsRepo != null
+                ? new StatusLineService(metricsRepo, Clock.systemUTC(), (node, json) -> "")
                 : null;
         this.globalInstaller = installer == null ? defaultInstaller() : installer;
     }
@@ -126,12 +135,23 @@ public final class CtxCommand implements Runnable {
     static CtxCommand createForTesting(InputStream inputStream, GainReportRenderer gainRenderer) {
         configuredInput = inputStream;
         return new CtxCommand(defaultEngine(), new InputDetector(), new TextRenderer(),
-                new JsonRenderer(new ObjectMapper()), new CommandPolicy(), null, gainRenderer);
+                new JsonRenderer(new ObjectMapper()), new CommandPolicy(), null, gainRenderer, null);
+    }
+
+    /**
+     * Package-private for testing: injects an explicit {@link StatusLineService},
+     * bypassing the SQLite initialisation in {@link #defaultMetricsRepository()}.
+     */
+    static CtxCommand createForStatuslineTesting(InputStream inputStream, StatusLineService statusLineService) {
+        configuredInput = inputStream;
+        return new CtxCommand(defaultEngine(), new InputDetector(), new TextRenderer(),
+                new JsonRenderer(new ObjectMapper()), new CommandPolicy(), null, null, statusLineService);
     }
 
     private CtxCommand(OptimizerEngine engine, InputDetector detector, TextRenderer textRenderer,
                        JsonRenderer jsonRenderer, CommandPolicy commandPolicy,
-                       ClaudeGlobalInstaller installer, GainReportRenderer gainRenderer) {
+                       ClaudeGlobalInstaller installer, GainReportRenderer gainRenderer,
+                       StatusLineService statusLineService) {
         this.engine = engine;
         this.detector = detector;
         this.textRenderer = textRenderer;
@@ -140,6 +160,7 @@ public final class CtxCommand implements Runnable {
         this.claudeHookAdapter = new ClaudeHookAdapter(
                 new ObjectMapper(), commandPolicy, engine, detector, textRenderer, null);
         this.gainRenderer = gainRenderer;
+        this.statusLineService = statusLineService;
         this.globalInstaller = installer == null ? defaultInstaller() : installer;
     }
 
@@ -508,6 +529,24 @@ public final class CtxCommand implements Runnable {
 
             @Option(names = "--history", description = "Show recent optimization events (no command text).")
             boolean history;
+        }
+    }
+
+    @Command(name = "statusline", description = "Render session CTX savings for the Claude Code status bar.")
+    static final class StatuslineCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        @Override
+        public Integer call() throws IOException {
+            String input = readAll(configuredInput);
+            if (parent.statusLineService == null) {
+                parent.spec.commandLine().getOut().println("CTX | sin comandos optimizados");
+                return 0;
+            }
+            String output = parent.statusLineService.render(input);
+            parent.spec.commandLine().getOut().println(output);
+            return 0;
         }
     }
 

@@ -7,6 +7,7 @@ import com.company.ctx.metrics.GainReportRenderer;
 import com.company.ctx.metrics.GainSummary;
 import com.company.ctx.metrics.MetricsRepository;
 import com.company.ctx.metrics.OptimizationMetric;
+import com.company.ctx.statusline.StatusLineService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -171,6 +172,61 @@ class CliCommandTest {
         assertThat(doctor.out()).contains("OK Claude PreToolUse hook");
         assertThat(uninstall.exitCode()).isZero();
         assertThat(paths.installedJar()).doesNotExist();
+    }
+
+    // -------------------------------------------------------------------------
+    // Statusline command tests
+    // -------------------------------------------------------------------------
+
+    @Test
+    void statuslineWithNoDataOutputsNoCommandsMessage() {
+        StubMetricsRepository repo = new StubMetricsRepository();
+        repo.stubSummary = new GainSummary(0, 0, 0, 0);
+        Clock fixedClock = Clock.fixed(Instant.parse("2024-06-15T12:00:00Z"), ZoneOffset.UTC);
+        StatusLineService statusLineService = new StatusLineService(repo, fixedClock, (node, json) -> "");
+        CtxCommand command = CtxCommand.createForStatuslineTesting(
+                new ByteArrayInputStream("{\"session_id\":\"test\"}".getBytes(StandardCharsets.UTF_8)),
+                statusLineService);
+
+        var execution = execute(command, "statusline");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("CTX | sin comandos optimizados");
+    }
+
+    @Test
+    void statuslineWithDataOutputsTwoLineCTXSummary() {
+        StubMetricsRepository repo = new StubMetricsRepository();
+        repo.stubSummary = new GainSummary(14, 142_000, 184_000, 42_000);
+        Clock fixedClock = Clock.fixed(Instant.parse("2024-06-15T12:00:00Z"), ZoneOffset.UTC);
+        StatusLineService statusLineService = new StatusLineService(
+                repo, fixedClock, (node, json) -> "[Opus] project | context 32%");
+        CtxCommand command = CtxCommand.createForStatuslineTesting(
+                new ByteArrayInputStream("{\"session_id\":\"test\"}".getBytes(StandardCharsets.UTF_8)),
+                statusLineService);
+
+        var execution = execute(command, "statusline");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("CTX | 14 cmds");
+        assertThat(execution.out()).contains("184.0 KB -> 42.0 KB");
+        assertThat(execution.out()).contains("ahorro 77%");
+    }
+
+    @Test
+    void statuslineReadsJsonFromStdin() {
+        StubMetricsRepository repo = new StubMetricsRepository();
+        repo.stubSummary = new GainSummary(3, 30_000, 60_000, 30_000);
+        Clock fixedClock = Clock.fixed(Instant.parse("2024-06-15T12:00:00Z"), ZoneOffset.UTC);
+        StatusLineService statusLineService = new StatusLineService(repo, fixedClock, (node, json) -> "");
+        CtxCommand command = CtxCommand.createForStatuslineTesting(
+                new ByteArrayInputStream("{\"session_id\":\"session-42\"}".getBytes(StandardCharsets.UTF_8)),
+                statusLineService);
+
+        var execution = execute(command, "statusline");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("3 cmds");
     }
 
     private Execution execute(String... args) {
