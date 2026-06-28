@@ -18,6 +18,13 @@ public final class ClaudeGlobalInstaller {
     private static final String PRE_EVENT = "PreToolUse";
     private static final String POST_EVENT = "PostToolUse";
 
+    /** Key inside the Claude settings {@code env} object that holds the status-line command. */
+    private static final String ENV_KEY = "env";
+    private static final String STATUS_COMMAND_KEY = "statusCommand";
+
+    /** File name (relative to installDirectory) where the original status-line value is backed up. */
+    private static final String STATUSLINE_BACKUP_FILE = "statusline-backup.json";
+
     private final ObjectMapper mapper;
     private final PlatformPaths paths;
     private final Path sourceJar;
@@ -40,7 +47,24 @@ public final class ClaudeGlobalInstaller {
         this.deferredDeletion = deferredDeletion;
     }
 
+    /**
+     * Installs ctx-optimizer hooks into Claude Code's global settings.
+     * Equivalent to {@code install(StatusLineMode.SKIP, false, null)} — the status-line setting
+     * is left untouched. Existing callers continue to work without change.
+     */
     public void install() throws IOException {
+        install(StatusLineMode.SKIP, false, null);
+    }
+
+    /**
+     * Installs ctx-optimizer hooks and optionally composes the managed status-line command.
+     *
+     * @param mode          controls whether to write the status-line command ({@link StatusLineMode})
+     * @param interactive   {@code true} when a human is present and can be prompted
+     * @param promptAnswer  pre-supplied answer for tests ({@code true} = approve, {@code false} = decline,
+     *                      {@code null} = no answer available); only used when {@code mode == PROMPT && interactive}
+     */
+    public void install(StatusLineMode mode, boolean interactive, Boolean promptAnswer) throws IOException {
         if (!Files.isRegularFile(sourceJar)) {
             throw new IOException("Installer source is not a JAR file: " + sourceJar);
         }
@@ -51,15 +75,25 @@ public final class ClaudeGlobalInstaller {
         removeManagedHooks(settings);
         addManagedHook(settings, PRE_EVENT, "pre", 10, "Validating command with ctx-optimizer");
         addManagedHook(settings, POST_EVENT, "post", 30, "Optimizing command output");
+
+        if (shouldApplyStatusLine(mode, interactive, promptAnswer)) {
+            applyStatusLine(settings);
+        }
+
         writeSettings(settings);
     }
 
     public void uninstall() throws IOException {
         if (Files.exists(paths.claudeSettings())) {
             ObjectNode settings = readSettings();
-            if (removeManagedHooks(settings)) {
+            boolean hooksChanged = removeManagedHooks(settings);
+            boolean statusLineChanged = restoreStatusLine(settings);
+            if (hooksChanged || statusLineChanged) {
                 writeSettings(settings);
             }
+        } else {
+            // Settings file is gone; clean up any leftover backup
+            Files.deleteIfExists(statusLineBackupPath());
         }
         boolean deferred = isWindows() && samePath(sourceJar, paths.installedJar());
         if (deferred && Files.exists(paths.installedJar())) {
@@ -96,6 +130,121 @@ public final class ClaudeGlobalInstaller {
         boolean healthy = checks.stream().allMatch(check -> check.startsWith("OK"));
         return new DoctorReport(healthy, checks);
     }
+
+    // -------------------------------------------------------------------------
+    // Status-line lifecycle
+    // -------------------------------------------------------------------------
+
+    private boolean shouldApplyStatusLine(StatusLineMode mode, boolean interactive, Boolean promptAnswer) {
+        return switch (mode) {
+            case INSTALL -> true;
+            case SKIP -> false;
+            case PROMPT -> interactive && Boolean.TRUE.equals(promptAnswer);
+        };
+    }
+
+    /**
+     * Writes the managed status-line command into {@code settings}, and saves the original value
+     * to the backup file if the backup does not already exist.
+     */
+    private void applyStatusLine(ObjectNode settings) throws IOException {
+        Path backup = statusLineBackupPath();
+        if (!Files.exists(backup)) {
+            saveStatusLineBackup(settings, backup);
+        }
+        ObjectNode env = envObject(settings);
+        env.put(STATUS_COMMAND_KEY, managedStatusCommand());
+    }
+
+    /**
+     * Restores the original status-line command if the backup exists and the current command
+     * still matches the managed command (protecting user-modified configs).
+     *
+     * @return {@code true} if {@code settings} was modified
+     */
+    private boolean restoreStatusLine(ObjectNode settings) throws IOException {
+        Path backup = statusLineBackupPath();
+        if (!Files.exists(backup)) {
+            return false;
+        }
+
+        String currentCommand = currentStatusCommandText(settings);
+        boolean commandMatches = managedStatusCommand().equals(currentCommand);
+
+        if (commandMatches) {
+            // Restore the original value from backup
+            JsonNode backupNode = mapper.readTree(backup.toFile());
+            JsonNode originalValue = backupNode.get(STATUS_COMMAND_KEY);
+
+            if (originalValue == null || originalValue.isNull()) {
+                // No original command — remove the key
+                JsonNode envNode = settings.get(ENV_KEY);
+                if (envNode instanceof ObjectNode env) {
+                    env.remove(STATUS_COMMAND_KEY);
+                    if (env.isEmpty()) {
+                        settings.remove(ENV_KEY);
+                    }
+                }
+            } else {
+                ObjectNode env = envObject(settings);
+                env.set(STATUS_COMMAND_KEY, originalValue.deepCopy());
+            }
+        }
+
+        // Clean up the backup regardless of whether we actually restored
+        Files.delete(backup);
+        return commandMatches;
+    }
+
+    private void saveStatusLineBackup(ObjectNode settings, Path backup) throws IOException {
+        JsonNode currentEnvNode = settings.get(ENV_KEY);
+        JsonNode currentValue = (currentEnvNode instanceof ObjectNode env)
+                ? env.get(STATUS_COMMAND_KEY)
+                : null;
+
+        ObjectNode backupNode = mapper.createObjectNode();
+        if (currentValue != null && !currentValue.isNull() && !currentValue.isMissingNode()) {
+            backupNode.set(STATUS_COMMAND_KEY, currentValue.deepCopy());
+        } else {
+            backupNode.putNull(STATUS_COMMAND_KEY);
+        }
+        mapper.writerWithDefaultPrettyPrinter().writeValue(backup.toFile(), backupNode);
+    }
+
+    private String currentStatusCommandText(ObjectNode settings) {
+        JsonNode envNode = settings.get(ENV_KEY);
+        if (!(envNode instanceof ObjectNode env)) {
+            return null;
+        }
+        JsonNode cmd = env.get(STATUS_COMMAND_KEY);
+        if (cmd == null || cmd.isNull() || cmd.isMissingNode()) {
+            return null;
+        }
+        return cmd.asText();
+    }
+
+    private ObjectNode envObject(ObjectNode settings) throws IOException {
+        JsonNode envNode = settings.get(ENV_KEY);
+        if (envNode == null) {
+            return settings.putObject(ENV_KEY);
+        }
+        if (!(envNode instanceof ObjectNode env)) {
+            throw new IOException("Claude settings 'env' must be a JSON object");
+        }
+        return env;
+    }
+
+    private String managedStatusCommand() {
+        return "java -jar " + installedJarArgument() + " statusline";
+    }
+
+    private Path statusLineBackupPath() {
+        return paths.installDirectory().resolve(STATUSLINE_BACKUP_FILE);
+    }
+
+    // -------------------------------------------------------------------------
+    // Hook management
+    // -------------------------------------------------------------------------
 
     private ObjectNode readSettings() throws IOException {
         if (!Files.exists(paths.claudeSettings())) {

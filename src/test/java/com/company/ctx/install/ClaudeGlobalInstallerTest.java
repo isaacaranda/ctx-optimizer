@@ -2,6 +2,7 @@ package com.company.ctx.install;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -128,6 +129,135 @@ class ClaudeGlobalInstallerTest {
         assertThat(process.redirectOutput()).isEqualTo(Redirect.DISCARD);
         assertThat(process.redirectError()).isEqualTo(Redirect.DISCARD);
     }
+
+    // -------------------------------------------------------------------------
+    // Status line tests (Task 5)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void installWithInstallModeComposesStatusLineAndSavesBackup() throws Exception {
+        installer.install(StatusLineMode.INSTALL, false, null);
+
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        String statusCommand = settings.at("/env/statusCommand").asText();
+        assertThat(statusCommand).contains("statusline");
+        assertThat(statusCommand).startsWith("java -jar ");
+        assertThat(statusCommand).contains(paths.installedJar().toAbsolutePath().normalize().toString());
+
+        Path backup = paths.installDirectory().resolve("statusline-backup.json");
+        assertThat(backup).exists();
+    }
+
+    @Test
+    void installWithSkipModeDoesNotTouchStatusLine() throws Exception {
+        Files.createDirectories(paths.claudeSettings().getParent());
+        Files.writeString(paths.claudeSettings(),
+                "{\"env\": {\"statusCommand\": \"original-command\"}}");
+
+        installer.install(StatusLineMode.SKIP, false, null);
+
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        assertThat(settings.at("/env/statusCommand").asText()).isEqualTo("original-command");
+        assertThat(paths.installDirectory().resolve("statusline-backup.json")).doesNotExist();
+    }
+
+    @Test
+    void installWithPromptModeAndUserDeclineDoesNotSetStatusLine() throws Exception {
+        installer.install(StatusLineMode.PROMPT, true, false);
+
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        assertThat(settings.at("/env/statusCommand").isMissingNode()).isTrue();
+        assertThat(paths.installDirectory().resolve("statusline-backup.json")).doesNotExist();
+    }
+
+    @Test
+    void installWithPromptModeAndUserApprovalSetsStatusLine() throws Exception {
+        installer.install(StatusLineMode.PROMPT, true, true);
+
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        String statusCommand = settings.at("/env/statusCommand").asText();
+        assertThat(statusCommand).contains("statusline");
+        assertThat(statusCommand).startsWith("java -jar ");
+        assertThat(paths.installDirectory().resolve("statusline-backup.json")).exists();
+    }
+
+    @Test
+    void installNonInteractivePromptModeSkipsStatusLine() throws Exception {
+        installer.install(StatusLineMode.PROMPT, false, null);
+
+        // Settings file may not exist, or if it does, no statusCommand should be set
+        if (Files.exists(paths.claudeSettings())) {
+            JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+            assertThat(settings.at("/env/statusCommand").isMissingNode()).isTrue();
+        }
+        assertThat(paths.installDirectory().resolve("statusline-backup.json")).doesNotExist();
+    }
+
+    @Test
+    void idempotentReinstallDoesNotOverwriteExistingBackup() throws Exception {
+        // First install: sets status line, saves backup with null original
+        installer.install(StatusLineMode.INSTALL, false, null);
+        Path backup = paths.installDirectory().resolve("statusline-backup.json");
+        String firstBackupContent = Files.readString(backup);
+
+        // Second install: backup already exists, must not be overwritten
+        installer.install(StatusLineMode.INSTALL, false, null);
+
+        assertThat(Files.readString(backup)).isEqualTo(firstBackupContent);
+    }
+
+    @Test
+    void uninstallRestoresStatusLineWhenCommandMatchesManagedCommand() throws Exception {
+        Files.createDirectories(paths.claudeSettings().getParent());
+        Files.writeString(paths.claudeSettings(),
+                "{\"env\": {\"statusCommand\": \"original-command\"}}");
+
+        installer.install(StatusLineMode.INSTALL, false, null);
+        // Now statusCommand == managed command, backup has original-command
+
+        installer.uninstall();
+
+        // statusCommand should be restored to "original-command"
+        assertThat(Files.exists(paths.claudeSettings())).isTrue();
+        JsonNode remaining = mapper.readTree(paths.claudeSettings().toFile());
+        assertThat(remaining.at("/env/statusCommand").asText()).isEqualTo("original-command");
+        // Backup should be deleted
+        assertThat(paths.installDirectory().resolve("statusline-backup.json")).doesNotExist();
+    }
+
+    @Test
+    void uninstallDoesNotRestoreWhenUserModifiedStatusLine() throws Exception {
+        installer.install(StatusLineMode.INSTALL, false, null);
+        // Simulate user manually changing the status command
+        JsonNode settings = mapper.readTree(paths.claudeSettings().toFile());
+        ((ObjectNode) settings.path("env")).put("statusCommand", "user-custom-command");
+        mapper.writeValue(paths.claudeSettings().toFile(), settings);
+
+        installer.uninstall();
+
+        // User's custom command should remain
+        if (Files.exists(paths.claudeSettings())) {
+            JsonNode remaining = mapper.readTree(paths.claudeSettings().toFile());
+            assertThat(remaining.at("/env/statusCommand").asText()).isEqualTo("user-custom-command");
+        }
+    }
+
+    @Test
+    void uninstallKeepsMetricsDatabase() throws Exception {
+        installer.install();
+        // Create a fake metrics.db
+        Files.createDirectories(paths.metricsDatabase().getParent());
+        Files.writeString(paths.metricsDatabase(), "fake-metrics-data");
+
+        installer.uninstall();
+
+        assertThat(paths.metricsDatabase()).exists();
+        assertThat(Files.readString(paths.metricsDatabase())).isEqualTo("fake-metrics-data");
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
 
     private long countManagedHandlers(JsonNode settings, String event) {
         long count = 0;

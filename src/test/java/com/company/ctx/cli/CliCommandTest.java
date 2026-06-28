@@ -150,6 +150,13 @@ class CliCommandTest {
     }
 
     @Test
+    void installWithConflictingStatuslineFlagsExitsWithCode2() {
+        var execution = execute("install", "claude", "--global", "--statusline", "--no-statusline");
+
+        assertThat(execution.exitCode()).isEqualTo(2);
+    }
+
+    @Test
     void installsDiagnosesAndUninstallsGlobalClaudeIntegration() throws Exception {
         Path sourceJar = tempDirectory.resolve("ctx-optimizer-download.jar");
         Files.writeString(sourceJar, "jar-content");

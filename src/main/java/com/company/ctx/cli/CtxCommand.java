@@ -10,6 +10,7 @@ import com.company.ctx.core.TextRenderer;
 import com.company.ctx.install.ClaudeGlobalInstaller;
 import com.company.ctx.install.DoctorReport;
 import com.company.ctx.install.PlatformPaths;
+import com.company.ctx.install.StatusLineMode;
 import com.company.ctx.metrics.GainReportRenderer;
 import com.company.ctx.metrics.MetricsRecorder;
 import com.company.ctx.metrics.MetricsRepository;
@@ -425,9 +426,29 @@ public final class CtxCommand implements Runnable {
         @Option(names = "--global", required = true, description = "Install for all Claude Code projects.")
         boolean global;
 
+        /** Mutually exclusive status-line composition flags. */
+        @ArgGroup(exclusive = true, multiplicity = "0..1")
+        StatusLineFlagGroup statusLineFlags;
+
+        static class StatusLineFlagGroup {
+            @Option(names = "--statusline", description = "Compose the ctx status-line command into Claude Code settings.")
+            boolean installStatusLine;
+
+            @Option(names = "--no-statusline", description = "Skip status-line configuration (leave existing setting untouched).")
+            boolean skipStatusLine;
+        }
+
         @Override
         public Integer call() throws IOException {
-            parent.parent.globalInstaller.install();
+            StatusLineMode mode = StatusLineMode.PROMPT;
+            if (statusLineFlags != null) {
+                if (statusLineFlags.installStatusLine) {
+                    mode = StatusLineMode.INSTALL;
+                } else if (statusLineFlags.skipStatusLine) {
+                    mode = StatusLineMode.SKIP;
+                }
+            }
+            parent.parent.globalInstaller.install(mode, false, null);
             parent.parent.writeOutput("ctx-optimizer installed globally for Claude Code" + System.lineSeparator());
             return 0;
         }
