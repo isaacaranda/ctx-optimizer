@@ -26,6 +26,10 @@ public record PlatformPaths(Path installDirectory, Path installedJar, Path claud
                 home.resolve(".claude").resolve("settings.json"));
     }
 
+    public Path metricsDatabase() {
+        return installDirectory().resolve("metrics.db");
+    }
+
     private static Path environmentPath(Map<String, String> environment, String name, Path fallback) {
         String value = environment.get(name);
         return value == null || value.isBlank() ? fallback : Path.of(value);
