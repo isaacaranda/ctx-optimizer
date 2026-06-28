@@ -107,6 +107,32 @@ El instalador realiza estas acciones:
 
 Reinicia Claude Code despues de instalar. Dentro de Claude Code puedes ejecutar `/hooks` para revisar los hooks activos.
 
+### Linea de estado en Claude Code
+
+El instalador puede configurar ademas una linea de estado que muestra el ahorro acumulado en la barra inferior de Claude Code:
+
+```bash
+# Instalar con linea de estado
+java -jar ctx-optimizer.jar install claude --global --statusline
+
+# Instalar sin linea de estado (no modifica la configuracion statusCommand existente)
+java -jar ctx-optimizer.jar install claude --global --no-statusline
+```
+
+Si no indicas ninguna opcion, el comportamiento es equivalente a `--no-statusline`: la instalacion registra los hooks pero deja la configuracion `statusCommand` de Claude Code sin tocar.
+
+La linea de estado muestra el resumen de la sesion activa:
+
+```text
+CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%
+```
+
+Si aun no se ha optimizado ningun comando en la sesion actual:
+
+```text
+CTX | sin comandos optimizados
+```
+
 ## Comprobar la instalacion
 
 ```bash
@@ -262,6 +288,8 @@ La desinstalacion elimina solamente:
 
 Las demas opciones y hooks de Claude Code se conservan. En Windows, si ejecutas la desinstalacion desde el propio JAR instalado, su borrado se programa para despues de finalizar la JVM.
 
+La base de datos de metricas (`metrics.db`) no se elimina en la desinstalacion. El historial de ahorro permanece disponible para consulta aunque vuelvas a instalar mas adelante.
+
 ## Ubicaciones instaladas
 
 | Sistema | JAR administrado |
@@ -276,6 +304,95 @@ Claude Code utiliza en los tres sistemas:
 ~/.claude/settings.json
 ~/.claude/settings.json.bak
 ```
+
+## Metricas y ahorro de contexto
+
+Cada vez que el hook `PostToolUse` optimiza una llamada a `Bash`, registra la medicion (bytes antes y despues) en una base de datos SQLite local. La ventana de retencion es de 15 dias; los registros mas antiguos se descartan automaticamente.
+
+### Base de datos
+
+| Sistema | Ruta de `metrics.db` |
+|---|---|
+| Windows | `%LOCALAPPDATA%\ctx-optimizer\metrics.db` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/ctx-optimizer/metrics.db` |
+| macOS | `~/Library/Application Support/ctx-optimizer/metrics.db` |
+
+El archivo se crea automaticamente la primera vez que el hook registra una medicion. No es necesario crearlo manualmente.
+
+### Consultar el ahorro acumulado
+
+```bash
+# Resumen de los ultimos 15 dias
+java -jar ctx-optimizer.jar gain
+
+# Desglose diario
+java -jar ctx-optimizer.jar gain --daily
+
+# Historial de eventos de optimizacion recientes
+java -jar ctx-optimizer.jar gain --history
+
+# Resumen de una sesion concreta
+java -jar ctx-optimizer.jar gain --session --session-id <session-id>
+
+# Cualquier modo en formato JSON
+java -jar ctx-optimizer.jar gain --json
+java -jar ctx-optimizer.jar gain --daily --json
+java -jar ctx-optimizer.jar gain --history --json
+java -jar ctx-optimizer.jar gain --session --session-id <session-id> --json
+```
+
+Ejemplo de salida de `gain`:
+
+```text
+CTX Optimizer — last 15 days
+Commands optimized : 42
+Original size      : 2.3 MB
+Optimized size     : 580.0 KB
+Saved              : 1.7 MB (74%)
+```
+
+Ejemplo de salida de `gain --daily`:
+
+```text
+CTX Optimizer — last 15 days
+Date          Commands    Saved
+2026-06-28    18          820.0 KB
+2026-06-27    24          920.0 KB
+```
+
+### Linea de estado
+
+Cuando la linea de estado esta configurada, Claude Code invoca el subcomando `statusline` pasando el JSON de sesion por stdin:
+
+```bash
+echo '{"session_id":"abc123"}' | java -jar ctx-optimizer.jar statusline
+```
+
+Salida cuando hay datos:
+
+```text
+CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%
+```
+
+Salida cuando no hay comandos optimizados aun:
+
+```text
+CTX | sin comandos optimizados
+```
+
+Las medidas usan unidades de 1 000 bytes (KB = 1 000 B, MB = 1 000 000 B).
+
+### Garantia de privacidad
+
+La base de datos almacena exclusivamente medidas numericas: bytes antes y despues de optimizar, numero de lineas y nombre del optimizador seleccionado. Nunca se guardan:
+
+- El texto del comando ejecutado.
+- Rutas de archivos o nombres de directorios.
+- El prompt o instrucciones del usuario.
+- Codigo fuente, diffs o contenido de logs.
+- La salida original ni la optimizada.
+- Secretos, tokens, claves o credenciales.
+- Nombres de usuario, nombres de host o cualquier otro dato de identidad.
 
 ## Solucion de problemas
 
