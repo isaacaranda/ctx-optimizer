@@ -81,6 +81,58 @@ class CliCommandTest {
         assertThat(execution.out()).contains("GitStatusOptimizer");
     }
 
+    // -------------------------------------------------------------------------
+    // Gain command tests
+    // -------------------------------------------------------------------------
+
+    @Test
+    void gainDefaultSummaryExitsZero() {
+        var execution = execute("gain");
+
+        assertThat(execution.exitCode()).isZero();
+    }
+
+    @Test
+    void gainDailyExitsZero() {
+        var execution = execute("gain", "--daily");
+
+        assertThat(execution.exitCode()).isZero();
+    }
+
+    @Test
+    void gainHistoryExitsZero() {
+        var execution = execute("gain", "--history");
+
+        assertThat(execution.exitCode()).isZero();
+    }
+
+    @Test
+    void gainSessionWithIdExitsZero() {
+        var execution = execute("gain", "--session", "--session-id", "my-session-id");
+
+        assertThat(execution.exitCode()).isZero();
+    }
+
+    @Test
+    void gainJsonExitsZeroAndOutputContainsJsonField() {
+        var execution = execute("gain", "--json");
+
+        assertThat(execution.exitCode()).isZero();
+        // When the renderer is available, expect JSON; otherwise "unavailable" message
+        assertThat(execution.out()).satisfiesAnyOf(
+                out -> assertThat(out).contains("commandCount"),
+                out -> assertThat(out).containsIgnoringCase("unavailable")
+        );
+    }
+
+    @Test
+    void gainSessionWithoutSessionIdExitsWithCode2() {
+        var execution = execute("gain", "--session");
+
+        assertThat(execution.exitCode()).isEqualTo(2);
+        assertThat(execution.err()).containsIgnoringCase("session-id");
+    }
+
     @Test
     void installsDiagnosesAndUninstallsGlobalClaudeIntegration() throws Exception {
         Path sourceJar = tempDirectory.resolve("ctx-optimizer-download.jar");

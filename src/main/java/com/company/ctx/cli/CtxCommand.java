@@ -10,7 +10,9 @@ import com.company.ctx.core.TextRenderer;
 import com.company.ctx.install.ClaudeGlobalInstaller;
 import com.company.ctx.install.DoctorReport;
 import com.company.ctx.install.PlatformPaths;
+import com.company.ctx.metrics.GainReportRenderer;
 import com.company.ctx.metrics.MetricsRecorder;
+import com.company.ctx.metrics.MetricsRepository;
 import com.company.ctx.metrics.SqliteMetricsRepository;
 import com.company.ctx.optimizers.Optimizer;
 import com.company.ctx.optimizers.generic.GenericOptimizer;
@@ -23,6 +25,7 @@ import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
 import com.company.ctx.security.SecretRedactor;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -59,7 +62,8 @@ import java.util.concurrent.Callable;
                 CtxCommand.ClaudeHookCommand.class,
                 CtxCommand.InstallCommand.class,
                 CtxCommand.UninstallCommand.class,
-                CtxCommand.DoctorCommand.class
+                CtxCommand.DoctorCommand.class,
+                CtxCommand.GainCommand.class
         }
 )
 public final class CtxCommand implements Runnable {
@@ -72,6 +76,8 @@ public final class CtxCommand implements Runnable {
     private final CommandPolicy commandPolicy;
     private final ClaudeHookAdapter claudeHookAdapter;
     private final ClaudeGlobalInstaller globalInstaller;
+    /** Nullable — when null, gain reporting falls back to a graceful message. */
+    final GainReportRenderer gainRenderer;
 
     @Spec
     CommandSpec spec;
@@ -89,9 +95,16 @@ public final class CtxCommand implements Runnable {
         this.textRenderer = textRenderer;
         this.jsonRenderer = jsonRenderer;
         this.commandPolicy = commandPolicy;
+        // Share a single MetricsRepository between the hook recorder and the gain renderer.
+        MetricsRepository metricsRepo = defaultMetricsRepository();
+        MetricsRecorder recorder = metricsRepo != null
+                ? new MetricsRecorder(metricsRepo, Clock.systemUTC(), System.err::println)
+                : null;
         this.claudeHookAdapter = new ClaudeHookAdapter(
-                new ObjectMapper(), commandPolicy, engine, detector, textRenderer,
-                defaultMetricsRecorder());
+                new ObjectMapper(), commandPolicy, engine, detector, textRenderer, recorder);
+        this.gainRenderer = metricsRepo != null
+                ? new GainReportRenderer(metricsRepo, Clock.systemUTC())
+                : null;
         this.globalInstaller = installer == null ? defaultInstaller() : installer;
     }
 
@@ -127,18 +140,17 @@ public final class CtxCommand implements Runnable {
     }
 
     /**
-     * Creates a {@link MetricsRecorder} backed by the platform-specific SQLite database.
+     * Opens (or creates) the platform-specific SQLite metrics database.
      * Returns {@code null} on any failure so the hook pipeline is never interrupted.
      */
-    private static MetricsRecorder defaultMetricsRecorder() {
+    private static MetricsRepository defaultMetricsRepository() {
         try {
             Path home = Path.of(System.getProperty("user.home"));
             PlatformPaths paths = PlatformPaths.resolve(
                     System.getProperty("os.name"), home, System.getenv());
             Path dbPath = paths.metricsDatabase();
             Files.createDirectories(dbPath.getParent());
-            SqliteMetricsRepository repo = new SqliteMetricsRepository(dbPath);
-            return new MetricsRecorder(repo, Clock.systemUTC(), System.err::println);
+            return new SqliteMetricsRepository(dbPath);
         } catch (Exception e) {
             System.err.println("[ctx-optimizer] metrics unavailable: " + e.getMessage());
             return null;
@@ -413,6 +425,65 @@ public final class CtxCommand implements Runnable {
             DoctorReport report = parent.globalInstaller.doctor();
             parent.writeOutput(report.render());
             return report.healthy() ? 0 : 1;
+        }
+    }
+
+    @Command(name = "gain", description = "Show token-savings analytics for the last 15 days.")
+    static final class GainCommand implements Callable<Integer> {
+        @ParentCommand
+        CtxCommand parent;
+
+        /** Mutually exclusive report selectors: at most one may be specified. */
+        @ArgGroup(exclusive = true, multiplicity = "0..1")
+        ReportSelector selector;
+
+        @Option(names = "--session-id", description = "Session ID to filter by (required with --session).")
+        String sessionId;
+
+        @Option(names = "--json", description = "Output as JSON.")
+        boolean json;
+
+        @Override
+        public Integer call() {
+            if (selector != null && selector.session) {
+                if (sessionId == null || sessionId.isBlank()) {
+                    parent.spec.commandLine().getErr().println(
+                            "Error: --session requires --session-id <id>");
+                    return 2;
+                }
+            }
+
+            GainReportRenderer renderer = parent.gainRenderer;
+            if (renderer == null) {
+                parent.spec.commandLine().getOut().println("CTX Optimizer — metrics unavailable");
+                return 0;
+            }
+
+            String output;
+            if (selector != null && selector.daily) {
+                output = renderer.daily(json);
+            } else if (selector != null && selector.history) {
+                output = renderer.history(json);
+            } else if (selector != null && selector.session) {
+                output = renderer.summary(sessionId, json);
+            } else {
+                output = renderer.summary(null, json);
+            }
+
+            parent.spec.commandLine().getOut().println(output);
+            return 0;
+        }
+
+        /** Mutually exclusive report-type selectors. */
+        static class ReportSelector {
+            @Option(names = "--session", description = "Show single-session summary.")
+            boolean session;
+
+            @Option(names = "--daily", description = "Show per-day breakdown.")
+            boolean daily;
+
+            @Option(names = "--history", description = "Show recent optimization events (no command text).")
+            boolean history;
         }
     }
 
