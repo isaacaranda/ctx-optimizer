@@ -6,5 +6,12 @@ public enum InputType {
     MAVEN,
     LOGS,
     JAVA_STACKTRACE,
-    GENERIC
+    GENERIC,
+    GRADLE,
+    TSC,
+    JEST,
+    DOCKER_COMPOSE,
+    NPM_LIST,
+    LS,
+    GREP
 }

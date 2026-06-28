@@ -1,0 +1,35 @@
+package com.company.ctx.core;
+
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class InputDetectorTest {
+    private final InputDetector detector = new InputDetector();
+
+    @Test void gradleCommand()        { assertThat(detect("gradle build", "")).isEqualTo(InputType.GRADLE); }
+    @Test void gradlewCommand()       { assertThat(detect("./gradlew test", "")).isEqualTo(InputType.GRADLE); }
+    @Test void gradlewBat()           { assertThat(detect("gradlew.bat build", "")).isEqualTo(InputType.GRADLE); }
+    @Test void tscCommand()           { assertThat(detect("tsc --noEmit", "")).isEqualTo(InputType.TSC); }
+    @Test void npxTscCommand()        { assertThat(detect("npx tsc --noEmit", "")).isEqualTo(InputType.TSC); }
+    @Test void jestCommand()          { assertThat(detect("jest", "")).isEqualTo(InputType.JEST); }
+    @Test void npxJestCommand()       { assertThat(detect("npx jest --watch", "")).isEqualTo(InputType.JEST); }
+    @Test void pnpmJestCommand()      { assertThat(detect("pnpm jest", "")).isEqualTo(InputType.JEST); }
+    @Test void dockerComposeCommand() { assertThat(detect("docker compose up", "")).isEqualTo(InputType.DOCKER_COMPOSE); }
+    @Test void dockerComposeOld()     { assertThat(detect("docker-compose up -d", "")).isEqualTo(InputType.DOCKER_COMPOSE); }
+    @Test void dockerLogsCommand()    { assertThat(detect("docker logs myapp", "")).isEqualTo(InputType.DOCKER_COMPOSE); }
+    @Test void npmListCommand()       { assertThat(detect("npm list", "")).isEqualTo(InputType.NPM_LIST); }
+    @Test void npmLsCommand()         { assertThat(detect("npm ls --depth=0", "")).isEqualTo(InputType.NPM_LIST); }
+    @Test void pnpmListCommand()      { assertThat(detect("pnpm list", "")).isEqualTo(InputType.NPM_LIST); }
+    @Test void lsCommand()            { assertThat(detect("ls -la", "")).isEqualTo(InputType.LS); }
+    @Test void grepCommand()          { assertThat(detect("grep -r foo src/", "")).isEqualTo(InputType.GREP); }
+    @Test void rgCommand()            { assertThat(detect("rg \"import\"", "")).isEqualTo(InputType.GREP); }
+    @Test void gitStatusUnchanged()   { assertThat(detect("git status", "")).isEqualTo(InputType.GIT_STATUS); }
+    @Test void mvnUnchanged()         { assertThat(detect("mvn test", "")).isEqualTo(InputType.MAVEN); }
+    @Test void nullCommandFallsBackToContent() {
+        assertThat(detect(null, "diff --git a/Foo.java b/Foo.java")).isEqualTo(InputType.GIT_DIFF);
+    }
+
+    private InputType detect(String command, String content) {
+        return detector.detect(command, content);
+    }
+}
