@@ -1,4 +1,5 @@
 target/
+.worktrees/
 
 # IDE and editor files
 .idea/
