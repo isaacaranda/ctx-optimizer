@@ -25,6 +25,7 @@ import com.company.ctx.optimizers.logs.JavaStacktraceOptimizer;
 import com.company.ctx.optimizers.logs.LogOptimizer;
 import com.company.ctx.optimizers.maven.MavenOptimizer;
 import com.company.ctx.optimizers.gradle.GradleOptimizer;
+import com.company.ctx.optimizers.javascript.JestOptimizer;
 import com.company.ctx.optimizers.typescript.TscOptimizer;
 import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
@@ -174,6 +175,7 @@ public final class CtxCommand implements Runnable {
                 new MavenOptimizer(),
                 new GradleOptimizer(),
                 new TscOptimizer(),
+                new JestOptimizer(),
                 new JavaStacktraceOptimizer(),
                 new LogOptimizer(),
                 new GenericOptimizer()
