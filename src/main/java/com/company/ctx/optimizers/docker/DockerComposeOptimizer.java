@@ -59,7 +59,7 @@ public final class DockerComposeOptimizer implements Optimizer {
 
     private OptimizationResult empty(OptimizationInput input) {
         return new OptimizationResult(name(), OptimizationStatus.SUCCESS,
-                List.of("No docker output"), List.of(), "", 0, 1, 0, 0, List.of(), List.of(), false);
+                List.of("No docker output"), List.of(), "", 0, 0, 0, 0, List.of(), List.of(), false);
     }
 
     @Override

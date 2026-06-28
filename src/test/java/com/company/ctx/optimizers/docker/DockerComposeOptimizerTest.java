@@ -52,11 +52,11 @@ class DockerComposeOptimizerTest {
 
     @Test
     void ansiCodesAreStripped() {
-        String output = "[32m[+] Running 1/1[0m\n[32m ✔ Container app  Started[0m\n";
+        String output = "[32m[+] Running 1/1[0m\n[32m ✔ Container app  Started[0m\n";
         var result = optimizer.optimize(input(output, InputType.DOCKER_COMPOSE));
 
         String combined = String.join("\n", result.summary()) + "\n" + String.join("\n", result.details());
-        assertThat(combined).doesNotContain("[");
+        assertThat(combined).doesNotContain("[32m").doesNotContain("[0m");
     }
 
     @Test
