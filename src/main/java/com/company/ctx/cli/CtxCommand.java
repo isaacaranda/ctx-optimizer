@@ -19,6 +19,7 @@ import com.company.ctx.statusline.StatusLineDelegate;
 import com.company.ctx.statusline.StatusLineService;
 import com.company.ctx.optimizers.Optimizer;
 import com.company.ctx.optimizers.docker.DockerComposeOptimizer;
+import com.company.ctx.optimizers.filesystem.LsOptimizer;
 import com.company.ctx.optimizers.generic.GenericOptimizer;
 import com.company.ctx.optimizers.git.GitDiffOptimizer;
 import com.company.ctx.optimizers.git.GitStatusOptimizer;
@@ -180,6 +181,7 @@ public final class CtxCommand implements Runnable {
                 new JestOptimizer(),
                 new DockerComposeOptimizer(),
                 new NpmListOptimizer(),
+                new LsOptimizer(),
                 new JavaStacktraceOptimizer(),
                 new LogOptimizer(),
                 new GenericOptimizer()
