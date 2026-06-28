@@ -36,6 +36,14 @@ public final class JestOptimizer implements Optimizer {
             if (stripped.startsWith("----------|") || stripped.startsWith("File      |")) {
                 inCoverage = true;
             }
+
+            // Check for summary lines before coverage continue
+            // (Summary lines appear immediately after coverage table with no blank line)
+            if (inCoverage && (stripped.startsWith("Test Suites:") || stripped.startsWith("Tests:") || stripped.startsWith("Time:"))) {
+                inCoverage = false;
+                // Fall through to summary line processing below
+            }
+
             if (inCoverage) {
                 if (stripped.isBlank()) inCoverage = false;
                 continue;

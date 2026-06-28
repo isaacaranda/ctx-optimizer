@@ -81,6 +81,8 @@ class JestOptimizerTest {
         String combined = String.join("\n", result.summary()) + "\n" + String.join("\n", result.details());
         assertThat(combined).doesNotContain("% Stmts");
         assertThat(combined).doesNotContain("-------");
+        assertThat(combined).contains("1 passed");
+        assertThat(combined).contains("0.5 s");
     }
 
     @Test
