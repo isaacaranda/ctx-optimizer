@@ -94,8 +94,8 @@ public final class ClaudeHookAdapter {
             if (recorder != null) {
                 recorder.record(sessionId, result, stdout + stderr, rendered);
             }
-        } catch (Exception e) {
-            System.err.println("[ctx-optimizer] metrics error: " + e.getMessage());
+        } catch (Throwable t) {
+            System.err.println("[ctx-optimizer] metrics error: " + t.getMessage());
         }
         return responseJson;
     }

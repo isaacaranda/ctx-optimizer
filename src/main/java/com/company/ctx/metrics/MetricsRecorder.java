@@ -70,8 +70,8 @@ public final class MetricsRecorder {
                     originalLines,
                     optimizedLines);
             repository.record(metric);
-        } catch (Exception e) {
-            diagnostics.accept("[ctx-optimizer] metrics record error: " + e.getMessage());
+        } catch (Throwable t) {
+            diagnostics.accept("[ctx-optimizer] metrics record error: " + t.getMessage());
         }
     }
 
@@ -83,8 +83,8 @@ public final class MetricsRecorder {
         try {
             repository.purgeOlderThan(now.minus(15, ChronoUnit.DAYS));
             lastPurgeDate = today;
-        } catch (Exception e) {
-            diagnostics.accept("[ctx-optimizer] metrics purge error: " + e.getMessage());
+        } catch (Throwable t) {
+            diagnostics.accept("[ctx-optimizer] metrics purge error: " + t.getMessage());
         }
     }
 
