@@ -12,7 +12,7 @@ public final class GitOperationOptimizer implements Optimizer {
 
     // Failure signals
     private static final Pattern FAILURE = Pattern.compile(
-            "CONFLICT|rejected|^error:|^fatal:|^merge failed",
+            "CONFLICT|rejected|^error:|^fatal:",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
     // git commit success: "[branch sha] subject"

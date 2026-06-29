@@ -82,8 +82,8 @@ public final class GitLogOptimizer implements Optimizer {
 
     private OptimizationResult optimizeVerbose(OptimizationInput input, String raw, List<String> lines) {
         List<String> details = new ArrayList<>();
-        String firstDate = null;
-        String lastDate = null;
+        String oldestDate = null;
+        String newestDate = null;
         int totalCommits = 0;
         int skipped = 0;
 
@@ -100,14 +100,14 @@ public final class GitLogOptimizer implements Optimizer {
                 if (currentHash != null) {
                     totalCommits++;
                     String isoDate = currentDate != null ? currentDate : "????-??-??";
-                    if (lastDate == null) lastDate = isoDate;
+                    if (newestDate == null) newestDate = isoDate;
                     if (totalCommits <= MAX_COMMITS) {
                         details.add(currentHash + "  " + isoDate + "  "
                                 + (currentAuthor != null ? currentAuthor : "Unknown") + "  [no subject]");
                     } else {
                         skipped++;
                     }
-                    firstDate = isoDate;
+                    oldestDate = isoDate;
                 }
                 currentHash = commitMatcher.group(1).substring(0, 7);
                 currentAuthor = null;
@@ -139,14 +139,14 @@ public final class GitLogOptimizer implements Optimizer {
                 String subject = line.strip();
                 totalCommits++;
                 String isoDate = currentDate != null ? currentDate : "????-??-??";
-                if (lastDate == null) lastDate = isoDate;
+                if (newestDate == null) newestDate = isoDate;
                 if (totalCommits <= MAX_COMMITS) {
                     details.add(currentHash + "  " + isoDate + "  "
                             + (currentAuthor != null ? currentAuthor : "Unknown") + "  " + subject);
                 } else {
                     skipped++;
                 }
-                firstDate = isoDate;
+                oldestDate = isoDate;
                 currentHash = null;
                 expectSubject = false;
             }
@@ -156,21 +156,21 @@ public final class GitLogOptimizer implements Optimizer {
         if (currentHash != null && currentDate != null) {
             totalCommits++;
             String isoDate = currentDate;
-            if (lastDate == null) lastDate = isoDate;
+            if (newestDate == null) newestDate = isoDate;
             if (totalCommits <= MAX_COMMITS) {
                 details.add(currentHash + "  " + isoDate + "  "
                         + (currentAuthor != null ? currentAuthor : "Unknown") + "  [no subject]");
             } else {
                 skipped++;
             }
-            firstDate = isoDate;
+            oldestDate = isoDate;
         }
 
         if (skipped > 0) details.add("[... " + skipped + " more commits]");
 
         String summaryStr = totalCommits + " commits";
-        if (firstDate != null && lastDate != null && !firstDate.equals(lastDate)) {
-            summaryStr += " | " + firstDate + " → " + lastDate;
+        if (oldestDate != null && newestDate != null && !oldestDate.equals(newestDate)) {
+            summaryStr += " | " + oldestDate + " → " + newestDate;
         }
         List<String> summary = List.of(summaryStr);
         return makeResult(input, raw, summary, details, false);
