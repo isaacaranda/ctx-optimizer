@@ -55,7 +55,6 @@ public final class DatabaseOptimizer implements Optimizer {
         List<String> errors   = new ArrayList<>();
         boolean hasError      = false;
         boolean inResultSet   = false;
-        boolean pastSeparator = false;
         int dataRows          = 0;
         int skippedRows       = 0;
 
@@ -78,7 +77,7 @@ public final class DatabaseOptimizer implements Optimizer {
             if (ROW_COUNT.matcher(stripped).find()) {
                 if (skippedRows > 0) kept.add("[... " + skippedRows + " more rows]");
                 kept.add(stripped);
-                inResultSet = false; pastSeparator = false; dataRows = 0; skippedRows = 0;
+                inResultSet = false; dataRows = 0; skippedRows = 0;
                 continue;
             }
 
@@ -88,13 +87,12 @@ public final class DatabaseOptimizer implements Optimizer {
             // Separator line (---- or +----+)
             if (SEPARATOR.matcher(stripped).matches()) {
                 kept.add(stripped);
-                pastSeparator = true;
-                inResultSet   = true;
+                inResultSet = true;
                 continue;
             }
 
             // Data rows (after first separator)
-            if (inResultSet && pastSeparator) {
+            if (inResultSet) {
                 if (dataRows < MAX_ROWS) { kept.add(stripped); dataRows++; }
                 else                     { skippedRows++; }
                 continue;
@@ -112,7 +110,6 @@ public final class DatabaseOptimizer implements Optimizer {
         List<String> summary = List.of(
                 hasError ? "Database ERROR" : "Query OK"
         );
-        String rendered = String.join("\n", summary) + "\n" + String.join("\n", kept);
         return makeResult(input, output, summary, kept, hasError);
     }
 

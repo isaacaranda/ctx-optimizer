@@ -61,13 +61,15 @@ public final class GhOptimizer implements Optimizer {
         for (String line : output.lines().toList()) {
             String stripped = line.strip();
             if (stripped.isBlank()) continue;
-            // Skip pure-URL lines and column header separators
             if (stripped.startsWith("http://") || stripped.startsWith("https://")) continue;
-            // Remove inline URLs
             String clean = stripped.replaceAll("https?://\\S+", "").strip();
             if (clean.isBlank()) continue;
             details.add(clean);
-            count++;
+            // Only count actual items (pr/issue: start with #; runs: start with ✓/✗; issues from number)
+            if (clean.startsWith("#") || clean.startsWith("✓") || clean.startsWith("✗")
+                    || Character.isDigit(clean.charAt(0))) {
+                count++;
+            }
         }
 
         List<String> summary = List.of(count + " " + itemLabel);
@@ -138,6 +140,7 @@ public final class GhOptimizer implements Optimizer {
     private OptimizationResult optimizeRunView(OptimizationInput input, String output) {
         List<String> kept = new ArrayList<>();
         boolean inFailedStep = false;
+        boolean inAnnotations = false;
 
         for (String line : output.lines().toList()) {
             String stripped = line.strip();
@@ -145,8 +148,10 @@ public final class GhOptimizer implements Optimizer {
             if (stripped.matches("[✗✓]\\s+.+·.*")) { kept.add(stripped); continue; }
             // "Triggered via" line
             if (stripped.startsWith("Triggered via")) { kept.add(stripped); continue; }
-            // JOBS / ANNOTATIONS headers
-            if (stripped.equals("JOBS") || stripped.equals("ANNOTATIONS")) { kept.add(stripped); continue; }
+            // JOBS header
+            if (stripped.equals("JOBS")) { kept.add(stripped); continue; }
+            // ANNOTATIONS header
+            if (stripped.equals("ANNOTATIONS")) { kept.add(stripped); inAnnotations = true; continue; }
             // Failed job/step lines
             if (stripped.startsWith("✗")) { kept.add(stripped); inFailedStep = true; continue; }
             // Passing step — skip and stop collecting error detail
@@ -154,9 +159,7 @@ public final class GhOptimizer implements Optimizer {
             // Error detail lines under a failed step
             if (inFailedStep && !stripped.isBlank()) { kept.add("  " + stripped); continue; }
             // Annotation lines (no bullet prefix)
-            if (!stripped.isEmpty() && kept.stream().anyMatch(l -> l.equals("ANNOTATIONS"))) {
-                kept.add(stripped);
-            }
+            if (inAnnotations && !stripped.isEmpty()) { kept.add(stripped); }
         }
 
         boolean failed = output.contains("✗");

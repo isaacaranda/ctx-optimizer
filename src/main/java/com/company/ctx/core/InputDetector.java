@@ -43,7 +43,8 @@ public final class InputDetector {
             if (first.equals("eslint"))
                 return InputType.ESLINT;
 
-            if (cmd.startsWith("psql") || cmd.startsWith("mysql") || cmd.startsWith("sqlplus"))
+            if (cmd.startsWith("psql") || cmd.startsWith("mysql ") || cmd.equals("mysql")
+                    || cmd.startsWith("sqlplus"))
                 return InputType.DATABASE;
         }
 
