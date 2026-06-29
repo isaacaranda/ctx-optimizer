@@ -33,6 +33,18 @@ public final class InputDetector {
 
             if (cmd.startsWith("grep") || cmd.startsWith("rg ") || cmd.equals("rg"))
                 return InputType.GREP;
+
+            if (cmd.startsWith("curl") || cmd.startsWith("wget"))
+                return InputType.CURL;
+
+            if (cmd.startsWith("gh ") || cmd.equals("gh"))
+                return InputType.GH_CLI;
+
+            if (first.equals("eslint"))
+                return InputType.ESLINT;
+
+            if (cmd.startsWith("psql") || cmd.startsWith("mysql") || cmd.startsWith("sqlplus"))
+                return InputType.DATABASE;
         }
 
         // --- Content-based fallback (unchanged) ---

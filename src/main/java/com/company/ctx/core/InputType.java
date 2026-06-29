@@ -13,5 +13,9 @@ public enum InputType {
     DOCKER_COMPOSE,
     NPM_LIST,
     LS,
-    GREP
+    GREP,
+    CURL,
+    GH_CLI,
+    ESLINT,
+    DATABASE
 }

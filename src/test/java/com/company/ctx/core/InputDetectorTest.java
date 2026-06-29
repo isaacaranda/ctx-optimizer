@@ -29,6 +29,17 @@ class InputDetectorTest {
         assertThat(detect(null, "diff --git a/Foo.java b/Foo.java")).isEqualTo(InputType.GIT_DIFF);
     }
 
+    @Test void curlCommand()        { assertThat(detect("curl -s https://api.example.com", "")).isEqualTo(InputType.CURL); }
+    @Test void wgetCommand()        { assertThat(detect("wget https://example.com/file", "")).isEqualTo(InputType.CURL); }
+    @Test void ghPrList()           { assertThat(detect("gh pr list", "")).isEqualTo(InputType.GH_CLI); }
+    @Test void ghRunView()          { assertThat(detect("gh run view 12345", "")).isEqualTo(InputType.GH_CLI); }
+    @Test void eslintCommand()      { assertThat(detect("eslint src/", "")).isEqualTo(InputType.ESLINT); }
+    @Test void npxEslintCommand()   { assertThat(detect("npx eslint src/", "")).isEqualTo(InputType.ESLINT); }
+    @Test void pnpmEslintCommand()  { assertThat(detect("pnpm eslint src/", "")).isEqualTo(InputType.ESLINT); }
+    @Test void psqlCommand()        { assertThat(detect("psql -U postgres mydb", "")).isEqualTo(InputType.DATABASE); }
+    @Test void mysqlCommand()       { assertThat(detect("mysql -u root mydb", "")).isEqualTo(InputType.DATABASE); }
+    @Test void sqlplusCommand()     { assertThat(detect("sqlplus user/pass@db", "")).isEqualTo(InputType.DATABASE); }
+
     private InputType detect(String command, String content) {
         return detector.detect(command, content);
     }
