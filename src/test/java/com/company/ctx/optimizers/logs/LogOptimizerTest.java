@@ -170,6 +170,99 @@ class LogOptimizerTest {
     }
 
     @Test
+    void highVolumeUniqueInfoEntriesCompressEachToOneLine() {
+        // 20 different INFO entries × ~13 lines = ~260 lines of input
+        StringBuilder logs = new StringBuilder();
+        for (int i = 0; i < 20; i++) {
+            logs.append(jsonEntry(String.format("10:00:%02d.000", i),
+                    "INFO", "com.example.Service" + i, "processing item " + i, "req-" + i));
+        }
+        int inputLines = (int) logs.toString().lines().count();
+        OptimizationResult result = new LogOptimizer().optimize(input(logs.toString()));
+        String output = String.join("\n", result.details());
+
+        // Each entry compressed from ~13 lines to 1 line: at least 10x reduction
+        assertThat(result.optimizedLines()).isLessThan(inputLines / 10);
+
+        // Every message still present
+        for (int i = 0; i < 20; i++) {
+            assertThat(output).contains("processing item " + i);
+        }
+    }
+
+    @Test
+    void repeatedMessagesCollapseToOneLineWithCount() {
+        // 15 identical INFO entries × ~13 lines = ~195 lines of input
+        StringBuilder logs = new StringBuilder();
+        for (int i = 0; i < 15; i++) {
+            logs.append(jsonEntry(String.format("10:00:%02d.000", i),
+                    "INFO", "com.example.Poller", "polling upstream service", "req-" + i));
+        }
+        int inputLines = (int) logs.toString().lines().count();
+        OptimizationResult result = new LogOptimizer().optimize(input(logs.toString()));
+        String output = String.join("\n", result.details());
+
+        // 195 lines → 1 detail line: at least 30x reduction
+        assertThat(result.optimizedLines()).isLessThan(inputLines / 30);
+
+        // Message preserved once, count shown
+        assertThat(output).contains("polling upstream service");
+        assertThat(output).contains("x15");
+    }
+
+    @Test
+    void debugAndTraceDroppedLeaveOnlyUsefulSignal() {
+        // 8 DEBUG + 8 TRACE + 2 INFO = 18 entries × ~13 lines = ~234 input lines
+        StringBuilder logs = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            logs.append(jsonEntry("10:00:0" + i + ".000", "DEBUG", "com.example.Svc", "debug noise " + i, "d" + i));
+            logs.append(jsonEntry("10:00:1" + i + ".000", "TRACE", "com.example.Svc", "trace noise " + i, "t" + i));
+        }
+        logs.append(jsonEntry("10:01:00.000", "INFO", "com.example.Svc", "order created", "order-req-1"));
+        logs.append(jsonEntry("10:01:01.000", "INFO", "com.example.Svc", "payment confirmed", "pay-req-2"));
+
+        int inputLines = (int) logs.toString().lines().count();
+        OptimizationResult result = new LogOptimizer().optimize(input(logs.toString()));
+        String output = String.join("\n", result.details());
+
+        // 234 lines → 2 useful lines: at least 20x reduction
+        assertThat(result.optimizedLines()).isLessThan(inputLines / 20);
+
+        // Useful INFO signals preserved
+        assertThat(output).contains("order created");
+        assertThat(output).contains("payment confirmed");
+
+        // DEBUG/TRACE noise absent
+        assertThat(output).doesNotContain("debug noise");
+        assertThat(output).doesNotContain("trace noise");
+    }
+
+    @Test
+    void singleErrorNeverLostInSeaOfInfo() {
+        // 19 INFO + 1 ERROR = 20 entries × ~13 lines = ~260 input lines
+        StringBuilder logs = new StringBuilder();
+        for (int i = 0; i < 19; i++) {
+            logs.append(jsonEntry(String.format("10:00:%02d.000", i),
+                    "INFO", "com.example.Svc", "routine operation " + i, "req-" + i));
+        }
+        logs.append(jsonEntry("10:00:19.000", "ERROR",
+                "com.example.PaymentService", "charge declined: insufficient funds", "err-req-pay-99"));
+
+        OptimizationResult result = new LogOptimizer().optimize(input(logs.toString()));
+        String output = String.join("\n", result.details());
+
+        // ERROR message always present regardless of volume
+        assertThat(output).contains("charge declined: insufficient funds");
+        assertThat(output).contains("PaymentService");
+        assertThat(output).contains("[req=err-req-]");
+
+        // ERROR appears before INFO lines
+        int errorIdx = indexOfContaining(result.details(), "charge declined");
+        int infoIdx  = indexOfContaining(result.details(), "routine operation");
+        assertThat(errorIdx).isLessThan(infoIdx);
+    }
+
+    @Test
     void jsonModeReturnsSuccess() {
         String logs = jsonEntry("10:00:00.000", "INFO", "com.example.Svc", "msg", "r1");
 
