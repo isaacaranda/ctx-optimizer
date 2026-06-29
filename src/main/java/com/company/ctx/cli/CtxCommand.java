@@ -34,6 +34,12 @@ import com.company.ctx.optimizers.http.CurlOptimizer;
 import com.company.ctx.optimizers.github.GhOptimizer;
 import com.company.ctx.optimizers.lint.EslintOptimizer;
 import com.company.ctx.optimizers.database.DatabaseOptimizer;
+import com.company.ctx.optimizers.git.GitLogOptimizer;
+import com.company.ctx.optimizers.git.GitOperationOptimizer;
+import com.company.ctx.optimizers.docker.DockerOptimizer;
+import com.company.ctx.optimizers.kubectl.KubectlOptimizer;
+import com.company.ctx.optimizers.filesystem.FindOptimizer;
+import com.company.ctx.optimizers.filesystem.CatOptimizer;
 import com.company.ctx.optimizers.typescript.TscOptimizer;
 import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
@@ -192,6 +198,12 @@ public final class CtxCommand implements Runnable {
                 new GhOptimizer(),
                 new EslintOptimizer(),
                 new DatabaseOptimizer(),
+                new GitLogOptimizer(),
+                new GitOperationOptimizer(),
+                new DockerOptimizer(),
+                new KubectlOptimizer(),
+                new FindOptimizer(),
+                new CatOptimizer(),
                 new JavaStacktraceOptimizer(),
                 new LogOptimizer(),
                 new GenericOptimizer()

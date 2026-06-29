@@ -268,6 +268,62 @@ class CliCommandTest {
         return new Execution(exitCode, out.toString(), err.toString());
     }
 
+    @Test
+    void gitLogTypeIsRecognized() {
+        String log = "commit abc1234567890abcdef1234567890abcdef123456\n" +
+                     "Author: Test User <test@example.com>\n" +
+                     "Date:   Mon Jun 29 10:00:00 2026 -0400\n\n" +
+                     "    feat: test commit\n\n";
+        String event = buildHookEvent("git log", log);
+
+        var execution = executeWithInput(event, "claude-hook", "post");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("GitLogOptimizer");
+        assertThat(execution.out()).contains("feat: test commit");
+        // Full hash should be stripped
+        assertThat(execution.out()).doesNotContain("abc1234567890abcdef1234567890abcdef123456");
+    }
+
+    @Test
+    void dockerPsTypeIsRecognized() {
+        String ps = "CONTAINER ID   IMAGE        COMMAND   CREATED     STATUS     PORTS   NAMES\n" +
+                    "a1b2c3d4e5f6   nginx:1.25   \"ng…\"     1 hour ago  Up 1 hour  :80->80  web\n";
+        String event = buildHookEvent("docker ps", ps);
+
+        var execution = executeWithInput(event, "claude-hook", "post");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("DockerOptimizer");
+        assertThat(execution.out()).contains("nginx:1.25");
+        // CREATED column stripped
+        assertThat(execution.out()).doesNotContain("1 hour ago");
+    }
+
+    @Test
+    void catTypeIsRecognized() {
+        String content = "hello world\n";
+        String event = buildHookEvent("cat file.txt", content);
+
+        var execution = executeWithInput(event, "claude-hook", "post");
+
+        assertThat(execution.exitCode()).isZero();
+        assertThat(execution.out()).contains("CatOptimizer");
+        assertThat(execution.out()).contains("hello world");
+        assertThat(execution.out()).contains("1 lines");
+    }
+
+    private String buildHookEvent(String command, String output) {
+        // Escape output for JSON: backslash, quote, newline, carriage return
+        String escaped = output.replace("\\", "\\\\")
+                               .replace("\"", "\\\"")
+                               .replace("\n", "\\n")
+                               .replace("\r", "\\r");
+        return "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"cwd\":\".\",\n" +
+               "\"tool_input\":{\"command\":\"" + command + "\"},\n" +
+               "\"tool_response\":{\"stdout\":\"" + escaped + "\",\"stderr\":\"\",\"interrupted\":false,\"isImage\":false}}";
+    }
+
     private record Execution(int exitCode, String out, String err) {
     }
 
