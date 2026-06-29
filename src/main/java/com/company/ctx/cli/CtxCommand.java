@@ -32,6 +32,7 @@ import com.company.ctx.optimizers.npm.NpmListOptimizer;
 import com.company.ctx.optimizers.search.GrepOptimizer;
 import com.company.ctx.optimizers.http.CurlOptimizer;
 import com.company.ctx.optimizers.github.GhOptimizer;
+import com.company.ctx.optimizers.lint.EslintOptimizer;
 import com.company.ctx.optimizers.typescript.TscOptimizer;
 import com.company.ctx.security.CommandDecision;
 import com.company.ctx.security.CommandPolicy;
@@ -188,6 +189,7 @@ public final class CtxCommand implements Runnable {
                 new GrepOptimizer(),
                 new CurlOptimizer(),
                 new GhOptimizer(),
+                new EslintOptimizer(),
                 new JavaStacktraceOptimizer(),
                 new LogOptimizer(),
                 new GenericOptimizer()
