@@ -112,6 +112,35 @@ class GitDiffOptimizerTest {
         assertThat(result.truncated()).isTrue();
     }
 
+    @Test
+    void largeDiffCompressesSignificantlyWhilePreservingFileAndHunkSignals() {
+        // 20 files × (4 header lines + 60 added lines) = ~1280 input lines
+        StringBuilder diff = new StringBuilder();
+        for (int f = 1; f <= 20; f++) {
+            diff.append("diff --git a/Service").append(f).append(".java b/Service").append(f).append(".java\n");
+            diff.append("--- a/Service").append(f).append(".java\n");
+            diff.append("+++ b/Service").append(f).append(".java\n");
+            diff.append("@@ -1,0 +1,60 @@ class Service").append(f).append("\n");
+            for (int l = 1; l <= 60; l++) {
+                diff.append("+    // line ").append(l).append(" of service ").append(f).append("\n");
+            }
+        }
+        int inputLines = (int) diff.toString().lines().count();
+
+        var result = new GitDiffOptimizer().optimize(input(diff.toString()));
+        int outputLines = result.summary().size() + result.details().size();
+
+        // 1280 lines → ~320 detail lines: at least 3x compression
+        assertThat(outputLines).isLessThan(inputLines / 3);
+
+        // Key signals preserved: summary counts, first file, hunk headers, global cap notice
+        String combined = String.join("\n", result.summary()) + "\n" + String.join("\n", result.details());
+        assertThat(combined).contains("Service1.java");
+        assertThat(combined).contains("@@ -1,0 +1,60 @@");
+        assertThat(combined).contains("Files changed: 20");
+        assertThat(combined).contains("global diff detail limit reached");
+    }
+
     private OptimizationInput input(String content) {
         return new OptimizationInput("git diff", List.of(), content, "", Path.of("."), InputType.GIT_DIFF, Map.of());
     }

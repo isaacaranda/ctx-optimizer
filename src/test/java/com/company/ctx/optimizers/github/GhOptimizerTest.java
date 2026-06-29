@@ -107,6 +107,44 @@ class GhOptimizerTest {
     }
 
     @Test
+    void largeIssueBodyWithManyCommentsCompressesSignificantlyWhilePreservingSignal() {
+        // 3 headers + 80 body lines + 8 comments × 20 lines = ~243 input lines
+        StringBuilder sb = new StringBuilder();
+        sb.append("title: Fix critical payment bug\n");
+        sb.append("state: OPEN\n");
+        sb.append("author: alice\n\n");
+        for (int i = 1; i <= 80; i++) {
+            sb.append("Body line ").append(i).append(": detailed description of the payment issue.\n");
+        }
+        for (int c = 1; c <= 8; c++) {
+            sb.append("-- Comment ").append(c).append(" --\n");
+            for (int l = 1; l <= 20; l++) {
+                sb.append("Comment ").append(c).append(" line ").append(l).append(": some review text.\n");
+            }
+        }
+
+        int inputLines = (int) sb.toString().lines().count();
+        var result = optimizer.optimize(input("gh issue view 42", sb.toString()));
+        int outputLines = result.summary().size() + result.details().size();
+
+        // ~243 lines → ~38 lines: at least 5x compression
+        assertThat(outputLines).isLessThan(inputLines / 5);
+
+        // Key signals preserved
+        String combined = combined(result);
+        assertThat(combined).contains("Fix critical payment bug");
+        assertThat(combined).contains("OPEN");
+        assertThat(combined).contains("Body line 1");      // first body line kept
+        assertThat(combined).contains("more lines");       // body truncated
+        assertThat(combined).contains("Comment 7");        // second-to-last kept
+        assertThat(combined).contains("Comment 8");        // last kept
+
+        // Early comments removed
+        assertThat(combined).doesNotContain("Comment 1 line 1");
+        assertThat(combined).doesNotContain("Comment 3 line 1");
+    }
+
+    @Test
     void emptyOutputDoesNotThrow() {
         assertThat(optimizer.optimize(input("gh pr list", ""))).isNotNull();
     }

@@ -123,6 +123,44 @@ class DatabaseOptimizerTest {
     }
 
     @Test
+    void largeResultSetWithBannerCompressesSignificantlyWhilePreservingKeyData() {
+        // Banner (5 lines) + prompt + headers + 120 data rows + row count + timing = ~130 input lines
+        StringBuilder sb = new StringBuilder();
+        sb.append("psql (15.3)\n");
+        sb.append("SSL connection (protocol: TLSv1.3, cipher: TLS_AES_256_GCM_SHA384, bits: 256, compression: off)\n");
+        sb.append("Type \"help\" for help.\n\n");
+        sb.append("postgres=# SELECT id, name, email FROM orders ORDER BY id;\n");
+        sb.append(" id  | name            | email\n");
+        sb.append("-----+-----------------+--------------------\n");
+        for (int i = 1; i <= 120; i++) {
+            sb.append(String.format("  %3d | customer_%d       | c%d@example.com%n", i, i, i));
+        }
+        sb.append("(120 rows)\n");
+        sb.append("Time: 4.321 ms\n");
+        sb.append("postgres=# \n");
+
+        int inputLines = (int) sb.toString().lines().count();
+        var result = optimizer.optimize(input("psql", sb.toString(), InputType.DATABASE));
+        int outputLines = result.summary().size() + result.details().size();
+
+        // ~130 lines → ~27 lines: at least 4x compression
+        assertThat(outputLines).isLessThan(inputLines / 4);
+
+        // Key data preserved: headers, first rows, truncation notice, row count, timing
+        String combined = combined(result);
+        assertThat(combined).contains("id  | name");
+        assertThat(combined).contains("customer_1");
+        assertThat(combined).contains("more rows");
+        assertThat(combined).contains("120 rows");
+        assertThat(combined).contains("Time: 4.321 ms");
+
+        // Noise removed
+        assertThat(combined).doesNotContain("psql (15.3)");
+        assertThat(combined).doesNotContain("SSL connection");
+        assertThat(combined).doesNotContain("postgres=#");
+    }
+
+    @Test
     void emptyOutputDoesNotThrow() {
         assertThat(optimizer.optimize(input("psql", "", InputType.DATABASE))).isNotNull();
     }
