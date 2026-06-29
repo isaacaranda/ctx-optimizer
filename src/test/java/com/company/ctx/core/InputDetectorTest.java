@@ -40,6 +40,23 @@ class InputDetectorTest {
     @Test void mysqlCommand()       { assertThat(detect("mysql -u root mydb", "")).isEqualTo(InputType.DATABASE); }
     @Test void sqlplusCommand()     { assertThat(detect("sqlplus user/pass@db", "")).isEqualTo(InputType.DATABASE); }
 
+    @Test void gitLogCommand()         { assertThat(detect("git log", "")).isEqualTo(InputType.GIT_LOG); }
+    @Test void gitLogOneline()         { assertThat(detect("git log --oneline", "")).isEqualTo(InputType.GIT_LOG); }
+    @Test void gitLogGraph()           { assertThat(detect("git log --graph --oneline", "")).isEqualTo(InputType.GIT_LOG); }
+    @Test void gitCommitCommand()      { assertThat(detect("git commit -m \"msg\"", "")).isEqualTo(InputType.GIT_OPERATION); }
+    @Test void gitPushCommand()        { assertThat(detect("git push origin main", "")).isEqualTo(InputType.GIT_OPERATION); }
+    @Test void gitPullCommand()        { assertThat(detect("git pull", "")).isEqualTo(InputType.GIT_OPERATION); }
+    @Test void dockerPsCommand()       { assertThat(detect("docker ps", "")).isEqualTo(InputType.DOCKER); }
+    @Test void dockerPsAllCommand()    { assertThat(detect("docker ps -a", "")).isEqualTo(InputType.DOCKER); }
+    @Test void dockerImagesCommand()   { assertThat(detect("docker images", "")).isEqualTo(InputType.DOCKER); }
+    @Test void dockerImageLsCommand()  { assertThat(detect("docker image ls", "")).isEqualTo(InputType.DOCKER); }
+    @Test void kubectlGetPods()        { assertThat(detect("kubectl get pods", "")).isEqualTo(InputType.KUBECTL); }
+    @Test void kubectlLogs()           { assertThat(detect("kubectl logs my-pod", "")).isEqualTo(InputType.KUBECTL); }
+    @Test void findCommand()           { assertThat(detect("find . -name \"*.java\"", "")).isEqualTo(InputType.FIND); }
+    @Test void findBare()              { assertThat(detect("find", "")).isEqualTo(InputType.FIND); }
+    @Test void catCommand()            { assertThat(detect("cat application.log", "")).isEqualTo(InputType.CAT); }
+    @Test void catPomXml()             { assertThat(detect("cat pom.xml", "")).isEqualTo(InputType.CAT); }
+
     private InputType detect(String command, String content) {
         return detector.detect(command, content);
     }

@@ -10,8 +10,10 @@ public final class InputDetector {
         if (!cmd.isBlank()) {
             String first = firstMeaningfulToken(cmd);
 
+            if (cmd.startsWith("git log"))    return InputType.GIT_LOG;
             if (cmd.startsWith("git status")) return InputType.GIT_STATUS;
             if (cmd.startsWith("git diff"))   return InputType.GIT_DIFF;
+            if (cmd.startsWith("git "))       return InputType.GIT_OPERATION;
             if (cmd.startsWith("mvn"))        return InputType.MAVEN;
 
             if (cmd.startsWith("gradle") || cmd.startsWith("./gradlew")
@@ -20,6 +22,9 @@ public final class InputDetector {
 
             if (first.equals("tsc"))  return InputType.TSC;
             if (first.equals("jest")) return InputType.JEST;
+
+            if (cmd.startsWith("docker ps") || cmd.startsWith("docker images")
+                    || cmd.startsWith("docker image")) return InputType.DOCKER;
 
             if (cmd.startsWith("docker compose") || cmd.startsWith("docker-compose")
                     || cmd.startsWith("docker logs"))
@@ -33,6 +38,10 @@ public final class InputDetector {
 
             if (cmd.startsWith("grep") || cmd.startsWith("rg ") || cmd.equals("rg"))
                 return InputType.GREP;
+
+            if (cmd.startsWith("kubectl"))    return InputType.KUBECTL;
+            if (cmd.equals("find") || cmd.startsWith("find ")) return InputType.FIND;
+            if (cmd.equals("cat")  || cmd.startsWith("cat "))  return InputType.CAT;
 
             if (cmd.startsWith("curl") || cmd.startsWith("wget"))
                 return InputType.CURL;

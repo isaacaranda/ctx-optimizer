@@ -17,5 +17,11 @@ public enum InputType {
     CURL,
     GH_CLI,
     ESLINT,
-    DATABASE
+    DATABASE,
+    GIT_LOG,
+    GIT_OPERATION,
+    DOCKER,
+    KUBECTL,
+    FIND,
+    CAT
 }
