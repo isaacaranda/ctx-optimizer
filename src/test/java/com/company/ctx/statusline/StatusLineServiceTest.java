@@ -35,7 +35,7 @@ class StatusLineServiceTest {
 
         String result = service.render(SESSION_JSON);
 
-        assertThat(result).isEqualTo("CTX | sin comandos optimizados");
+        assertThat(result).isEqualTo("CTX | no optimized commands");
     }
 
     @Test
@@ -49,7 +49,7 @@ class StatusLineServiceTest {
 
         assertThat(lines).hasSize(2);
         assertThat(lines[0]).isEqualTo("[Opus] project | context 32%");
-        assertThat(lines[1]).isEqualTo("CTX | sin comandos optimizados");
+        assertThat(lines[1]).isEqualTo("CTX | no optimized commands");
     }
 
     // -------------------------------------------------------------------------
@@ -66,7 +66,7 @@ class StatusLineServiceTest {
 
         assertThat(result).startsWith("[Opus] project | context 32%");
         assertThat(result).contains("\n");
-        assertThat(result).contains("CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%");
+        assertThat(result).contains("CTX | 14 cmds | 184.0 KB -> 42.0 KB | saved 77%");
     }
 
     @Test
@@ -81,7 +81,7 @@ class StatusLineServiceTest {
 
         assertThat(lines).hasSize(2);
         assertThat(lines[0]).isEqualTo("[Opus] project | context 32%");
-        assertThat(lines[1]).isEqualTo("CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%");
+        assertThat(lines[1]).isEqualTo("CTX | 14 cmds | 184.0 KB -> 42.0 KB | saved 77%");
     }
 
     @Test
@@ -92,7 +92,7 @@ class StatusLineServiceTest {
 
         String result = service.render(SESSION_JSON);
 
-        assertThat(result).isEqualTo("CTX | 5 cmds | 100.0 KB -> 50.0 KB | ahorro 50%");
+        assertThat(result).isEqualTo("CTX | 5 cmds | 100.0 KB -> 50.0 KB | saved 50%");
     }
 
     // -------------------------------------------------------------------------
@@ -124,7 +124,7 @@ class StatusLineServiceTest {
 
         String result = service.render(SESSION_JSON);
 
-        assertThat(result).isEqualTo("CTX | sin comandos optimizados");
+        assertThat(result).isEqualTo("CTX | no optimized commands");
     }
 
     // -------------------------------------------------------------------------

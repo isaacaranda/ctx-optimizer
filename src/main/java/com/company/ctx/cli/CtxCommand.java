@@ -584,7 +584,7 @@ public final class CtxCommand implements Runnable {
         public Integer call() throws IOException {
             String input = readAll(configuredInput);
             if (parent.statusLineService == null) {
-                parent.spec.commandLine().getOut().println("CTX | sin comandos optimizados");
+                parent.spec.commandLine().getOut().println("CTX | no optimized commands");
                 return 0;
             }
             String output = parent.statusLineService.render(input);

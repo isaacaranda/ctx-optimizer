@@ -124,13 +124,13 @@ Si no indicas ninguna opcion, el comportamiento es equivalente a `--no-statuslin
 La linea de estado muestra el resumen de la sesion activa:
 
 ```text
-CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%
+CTX | 14 cmds | 184.0 KB -> 42.0 KB | saved 77%
 ```
 
 Si aun no se ha optimizado ningun comando en la sesion actual:
 
 ```text
-CTX | sin comandos optimizados
+CTX | no optimized commands
 ```
 
 ## Comprobar la instalacion
@@ -371,13 +371,13 @@ echo '{"session_id":"abc123"}' | java -jar ctx-optimizer.jar statusline
 Salida cuando hay datos:
 
 ```text
-CTX | 14 cmds | 184.0 KB -> 42.0 KB | ahorro 77%
+CTX | 14 cmds | 184.0 KB -> 42.0 KB | saved 77%
 ```
 
 Salida cuando no hay comandos optimizados aun:
 
 ```text
-CTX | sin comandos optimizados
+CTX | no optimized commands
 ```
 
 Las medidas usan unidades de 1 000 bytes (KB = 1 000 B, MB = 1 000 000 B).

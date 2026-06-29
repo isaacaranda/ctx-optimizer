@@ -198,7 +198,7 @@ class CliCommandTest {
         var execution = execute(command, "statusline");
 
         assertThat(execution.exitCode()).isZero();
-        assertThat(execution.out()).contains("CTX | sin comandos optimizados");
+        assertThat(execution.out()).contains("CTX | no optimized commands");
     }
 
     @Test
@@ -217,7 +217,7 @@ class CliCommandTest {
         assertThat(execution.exitCode()).isZero();
         assertThat(execution.out()).contains("CTX | 14 cmds");
         assertThat(execution.out()).contains("184.0 KB -> 42.0 KB");
-        assertThat(execution.out()).contains("ahorro 77%");
+        assertThat(execution.out()).contains("saved 77%");
     }
 
     @Test

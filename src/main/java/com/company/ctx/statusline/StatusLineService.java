@@ -53,7 +53,7 @@ public final class StatusLineService {
         try {
             return doRender(claudeSessionJson);
         } catch (Exception e) {
-            return "CTX | sin comandos optimizados";
+            return "CTX | no optimized commands";
         }
     }
 
@@ -112,13 +112,13 @@ public final class StatusLineService {
 
     private String buildCtxLine(GainSummary summary) {
         if (summary.commandCount() == 0) {
-            return "CTX | sin comandos optimizados";
+            return "CTX | no optimized commands";
         }
         int pct = summary.originalBytes() > 0
                 ? (int) (summary.savedBytes() * 100L / summary.originalBytes())
                 : 0;
         return String.format(Locale.ROOT,
-                "CTX | %d cmds | %s -> %s | ahorro %d%%",
+                "CTX | %d cmds | %s -> %s | saved %d%%",
                 summary.commandCount(),
                 toKB(summary.originalBytes()),
                 toKB(summary.optimizedBytes()),
