@@ -146,6 +146,30 @@ class LogOptimizerTest {
     }
 
     @Test
+    void significantCompressionPreservingKeySignals() {
+        // 3 entries × ~13 lines each = ~39 lines of input
+        String logs = jsonEntry("10:00:00.000", "ERROR", "com.example.ServiceA", "connection refused",   "err-req-123")
+                + jsonEntry("10:00:01.000", "WARN",  "com.example.ServiceB", "high latency detected", "warn-req-456")
+                + jsonEntry("10:00:02.000", "INFO",  "com.example.ServiceC", "request processed",     "info-req-789");
+
+        int inputLines = (int) logs.lines().count();
+        OptimizationResult result = new LogOptimizer().optimize(input(logs));
+        String output = String.join("\n", result.details());
+
+        // Significant compression: ~39 lines → 3 lines
+        assertThat(result.optimizedLines()).isLessThan(inputLines / 5);
+
+        // Key signals preserved in output
+        assertThat(output).contains("connection refused");
+        assertThat(output).contains("high latency detected");
+        assertThat(output).contains("request processed");
+        assertThat(output).contains("ServiceA");
+        assertThat(output).contains("ServiceB");
+        assertThat(output).contains("ServiceC");
+        assertThat(output).contains("[req=err-req-");
+    }
+
+    @Test
     void jsonModeReturnsSuccess() {
         String logs = jsonEntry("10:00:00.000", "INFO", "com.example.Svc", "msg", "r1");
 
