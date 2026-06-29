@@ -71,7 +71,7 @@ public final class GhOptimizer implements Optimizer {
         }
 
         List<String> summary = List.of(count + " " + itemLabel);
-        return makeResult(input, output, summary, details, false);
+        return makeResult(input, output, summary, details, output.contains("✗"));
     }
 
     /** Keeps title, state, author, and body (first 20 lines) + last 2 comments. */
@@ -131,7 +131,7 @@ public final class GhOptimizer implements Optimizer {
         }
 
         List<String> summary = List.of(details.isEmpty() ? "[gh view]" : details.get(0));
-        return makeResult(input, output, summary, details, false);
+        return makeResult(input, output, summary, details, output.contains("✗"));
     }
 
     /** Keeps failed jobs/steps and their error output; removes passing steps. */
@@ -167,7 +167,7 @@ public final class GhOptimizer implements Optimizer {
     private OptimizationResult passThrough(OptimizationInput input, String output) {
         List<String> lines = output.lines().filter(l -> !l.isBlank()).toList();
         List<String> summary = List.of(lines.size() + " line(s)");
-        return makeResult(input, output, summary, lines, false);
+        return makeResult(input, output, summary, lines, output.contains("✗"));
     }
 
     private OptimizationResult makeResult(OptimizationInput input, String output,

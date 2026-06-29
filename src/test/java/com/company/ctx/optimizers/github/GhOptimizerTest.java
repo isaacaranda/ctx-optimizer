@@ -47,6 +47,7 @@ class GhOptimizerTest {
         assertThat(combined).contains("✗");
         assertThat(combined).contains("feature/gradle");
         assertThat(combined).contains("1m30s");
+        assertThat(result.status()).isEqualTo(OptimizationStatus.FAILED);
     }
 
     @Test
