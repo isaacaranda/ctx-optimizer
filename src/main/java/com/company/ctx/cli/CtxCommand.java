@@ -596,11 +596,16 @@ public final class CtxCommand implements Runnable {
         public Integer call() throws IOException {
             String input = readAll(configuredInput);
             if (parent.statusLineService == null) {
-                parent.spec.commandLine().getOut().println("CTX | no optimized commands");
+                parent.spec.commandLine().getOut().print("CTX | no optimized commands\n");
+                parent.spec.commandLine().getOut().flush();
                 return 0;
             }
             String output = parent.statusLineService.render(input);
-            parent.spec.commandLine().getOut().println(output);
+            // Claude Code's fullscreen TUI expects a bare \n; println() uses
+            // System.lineSeparator(), which is \r\n on Windows and renders the
+            // status line invisible/garbled in raw-mode terminals.
+            parent.spec.commandLine().getOut().print(output + "\n");
+            parent.spec.commandLine().getOut().flush();
             return 0;
         }
     }
